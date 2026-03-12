@@ -1,0 +1,10 @@
+[project]
+name = "vevini"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.13"
+dependencies = [
+    "niripy>=0.2.7",
+    "pydantic>=2.12.5",
+    "pydantic-core>=2.41.5",
+]
