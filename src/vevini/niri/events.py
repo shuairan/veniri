@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Optional, Any
 
 from niripy.models import Workspace, Window, WindowLayout, KeyboardLayouts
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, computed_field
 
 
 ###

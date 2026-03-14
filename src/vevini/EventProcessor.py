@@ -17,12 +17,6 @@ class WindowOutputChanged(VeviniEvent):
 
 AnyEvent = NiriEvent | VeviniEvent
 
-EVENT_NAME_TO_TYPE: dict[str, type[AnyEvent]] = {
-    "window-output-changed": WindowOutputChanged,
-    "window-opened":         WindowOpenedOrChanged,
-    "window-focused":        WindowFocusChanged,
-}
-
 # Helper Functions
 def of_type(*event_types: type[AnyEvent]):
     return ops.filter(lambda e: isinstance(e, event_types))
@@ -47,8 +41,14 @@ class EventProcessor:
 
         # State tracking
         self.window_monitors: dict[int, str] = {}  # window_id -> monitor
+        self._init_state()
 
         self._setup_pipelines()
+
+    def _init_state(self):
+        output = self.niri.get_focused_output().name
+        active_window = self.niri.get_focused_window().id
+        self.window_monitors[active_window] = output
 
     def _setup_pipelines(self):
         self.events.pipe(
