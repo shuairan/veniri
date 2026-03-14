@@ -1,0 +1,14 @@
+outputs {
+    output "DP-1" {
+        default-column-width { proportion 0.5; }
+    }
+    output "DP-2" {
+        default-column-width { proportion 1.0; }
+    }
+}
+
+rules {
+    on "window-output-changed" {
+        apply-default-column-width
+    }
+}

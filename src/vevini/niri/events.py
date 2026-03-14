@@ -2,10 +2,11 @@ from datetime import datetime, timezone
 from typing import Optional, Any
 
 from niripy.models import Workspace, Window, WindowLayout, KeyboardLayouts
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, computed_field
+
 
 ###
-class RustTimestamp(BaseModel):
+class NiriTimestamp(BaseModel):
     secs: int
     nanos: int
 
@@ -16,7 +17,10 @@ class RustTimestamp(BaseModel):
 ###
 
 class NiriEvent(BaseModel):
-    pass
+    @computed_field
+    @property
+    def name(self) -> str:
+        return self.__class__.__name__
 
 ###
 
@@ -49,7 +53,7 @@ class WindowFocusChanged(NiriEvent):
 
 class WindowFocusTimestampChanged(NiriEvent):
     id: int
-    focus_timestamp: Optional[RustTimestamp]
+    focus_timestamp: Optional[NiriTimestamp]
 
 class WindowUrgencyChanged(NiriEvent):
     id: int
