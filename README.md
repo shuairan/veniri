@@ -1,9 +1,9 @@
-# vevini
+# veniri
 veni, vidi, niri!
 
 A rule-based automation daemon for the [niri](https://github.com/niri-wm/niri) Wayland compositor.
 
-Vevini listens to niri's event stream and reacts to window and workspace changes with configurable actions.
+veniri listens to niri's event stream and reacts to window and workspace changes with configurable actions.
 
 ## Features
 * reactive streams for niri event-stream
@@ -21,7 +21,7 @@ Vevini listens to niri's event stream and reacts to window and workspace changes
 * `niri-cmd`: fire a niri command via ipc
 
 ## Configuration
-vevini is configured via a `config.kdl` file:
+veniri is configured via a `config.kdl` file:
 
 ```kdl
 outputs {

@@ -3,15 +3,15 @@ import re
 from niripy.events import NiriEvent
 from pydantic import BaseModel, RootModel
 
-from vevini.vvn_events import VeviniEvent
-from vevini.actions import Action
+from veniri.vvn_events import veniriEvent
+from veniri.actions import Action
 
 
-EVENT_NAME_TO_TYPE = {cls.__name__: cls for cls in NiriEvent.__subclasses__() + VeviniEvent.__subclasses__()}
+EVENT_NAME_TO_TYPE = {cls.__name__: cls for cls in NiriEvent.__subclasses__() + veniriEvent.__subclasses__()}
 
 
 class RuleConfig(BaseModel):
-    event_type: type[NiriEvent | VeviniEvent]
+    event_type: type[NiriEvent | veniriEvent]
     actions: list[Action]
 
 

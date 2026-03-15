@@ -1,8 +1,8 @@
 import kdl
 
-from vevini.actions import Action, ApplyDefaultColumnWidthAction, NiriCmd
-from vevini.config.models import RuleConfig, OutputsConfig, EVENT_NAME_TO_TYPE
-from vevini.vvn_events import AnyEvent
+from veniri.actions import Action, ApplyDefaultColumnWidthAction, NiriCmd
+from veniri.config.models import RuleConfig, OutputsConfig, EVENT_NAME_TO_TYPE
+from veniri.vvn_events import AnyEvent
 
 ACTION_REGISTRY: dict[str, type[Action]] = {
     "apply-default-column-width": ApplyDefaultColumnWidthAction,

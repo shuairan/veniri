@@ -3,24 +3,24 @@ from niripy.models import Window
 from pydantic import BaseModel
 
 
-class VeviniEvent(BaseModel):
+class veniriEvent(BaseModel):
     pass
 
 
-AnyEvent = NiriEvent | VeviniEvent
+AnyEvent = NiriEvent | veniriEvent
 
 
-class VvnWindowChangedMonitor(VeviniEvent):
+class VvnWindowChangedMonitor(veniriEvent):
     window_id: int
     old_output: str
     new_output: str
 
 
-class VvnWindowFullscreenOpened(VeviniEvent):
+class VvnWindowFullscreenOpened(veniriEvent):
     window: Window
     output: str
 
 
-class VvnWindowFullscreenClosed(VeviniEvent):
+class VvnWindowFullscreenClosed(veniriEvent):
     window: Window
     output: str

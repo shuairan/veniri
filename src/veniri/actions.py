@@ -4,7 +4,7 @@ from typing import Callable, TypeVar
 from niripy.events import NiriEvent
 from pydantic import BaseModel, computed_field
 
-from vevini.vvn_events import AnyEvent, VeviniEvent, VvnWindowChangedMonitor
+from veniri.vvn_events import AnyEvent, veniriEvent, VvnWindowChangedMonitor
 
 T = TypeVar("T", bound=AnyEvent)
 
@@ -49,7 +49,7 @@ class NiriCmd(Action):
     params: dict = {}
 
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
-        return (NiriEvent, VeviniEvent)
+        return (NiriEvent, veniriEvent)
 
     def bind(self, niri, config) -> Callable[[AnyEvent], None]:
         def execute(event: AnyEvent) -> None:

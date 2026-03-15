@@ -1,8 +1,8 @@
 import argparse
 import os
-from vevini.EventProcessor import EventProcessor
-from vevini.config.config_loader import load_config
-from vevini.logger import logger
+from veniri.EventProcessor import EventProcessor
+from veniri.config.config_loader import load_config
+from veniri.logger import logger
 from niripy import Instance
 
 DEFAULT_CONFIG = """outputs {
@@ -20,7 +20,7 @@ rules {
 
 
 def main():
-    parser = argparse.ArgumentParser(description="vevini - niri automation")
+    parser = argparse.ArgumentParser(description="veniri - niri automation")
     parser.add_argument("--config", "-c", help="Path to the config file", default="config.kdl")
     parser.add_argument("--init", action="store_true", help="Create a default config file if it doesn't exist")
     args = parser.parse_args()

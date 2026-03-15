@@ -5,8 +5,8 @@ from reactivex import Subject, operators as ops
 from datetime import timedelta
 from typing import Optional, Callable, cast
 
-from vevini.logger import logger
-from vevini.StateTracker import StateTracker
+from veniri.logger import logger
+from veniri.StateTracker import StateTracker
 from niripy.events import (
     WindowOpenedOrChanged,
     WorkspaceActivated,
@@ -14,7 +14,7 @@ from niripy.events import (
     WindowFocusChanged,
     WindowLayoutsChanged,
 )
-from vevini.vvn_events import (
+from veniri.vvn_events import (
     AnyEvent,
     VvnWindowChangedMonitor,
     VvnWindowFullscreenOpened,

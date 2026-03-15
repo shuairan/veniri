@@ -1,5 +1,5 @@
 [project]
-name = "vevini"
+name = "veniri"
 version = "0.2.0"
 description = "Add your description here"
 requires-python = ">=3.13"
@@ -20,7 +20,7 @@ dev = [
 ]
 
 [project.scripts]
-vevini = "vevini.main:main"
+veniri = "veniri.main:main"
 
 [tool.uv.sources]
 niripy = { git = "https://github.com/shuairan/niripy.git", rev="wip" }

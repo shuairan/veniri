@@ -277,7 +277,7 @@ wheels = [
 ]
 
 [[package]]
-name = "vevini"
+name = "veniri"
 version = "0.2.0"
 source = { virtual = "." }
 dependencies = [

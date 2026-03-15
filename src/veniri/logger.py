@@ -2,7 +2,7 @@ import logging
 import sys
 
 
-def setup_logger(name: str = "vevini", level: int = logging.INFO) -> logging.Logger:
+def setup_logger(name: str = "veniri", level: int = logging.INFO) -> logging.Logger:
     """Configures and returns a logger instance."""
     logger = logging.getLogger(name)
 
