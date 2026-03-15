@@ -14,6 +14,7 @@ if __name__ == '__main__':
             processor.register_rule(rule.event_type, action.bind(niripy, config))
 
     try:
-        niripy.subscribe(processor.process_niri_event)
+        for event in niripy.subscribe():
+            processor.process_niri_event(event)
     except KeyboardInterrupt:
         print("Shutting down...")

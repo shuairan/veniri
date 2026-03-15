@@ -58,7 +58,9 @@ rules {
   * Multi-event matcher
 * Actions
   * spawn-sh
-* CLI tool: filtered event-stream output for window-id(s)
+* CLI tool
+  * filtered event-stream output for window-id(s)
+  * event-stream history
 
 ## Technologies
 * niri ipc
