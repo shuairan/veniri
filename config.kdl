@@ -9,7 +9,7 @@ outputs {
 
 rules {
     on "vvn-window-changed-output" {
-       apply-default-column-width
+        apply-default-column-width
     }
 
     on "workspace-activated" {

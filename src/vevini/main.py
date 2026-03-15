@@ -17,4 +17,7 @@ if __name__ == '__main__':
         for action in rule.actions:
             processor.register_rule(rule.event_type, action.bind(niripy, config))
 
-    niri_socket.subscribe(processor.process_niri_event)
+    try:
+        niri_socket.subscribe(processor.process_niri_event)
+    except KeyboardInterrupt:
+        print("Shutting down...")
