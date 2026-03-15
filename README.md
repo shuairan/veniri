@@ -51,11 +51,12 @@ rules {
 
 ## Roadmap
 
-* Logging + Tests
+* Tests
+* CLI/Service and startup improvements
 * Features
   * Column state restore for fullscreen
-  * Match filter for conditions
-  * Multi-event matcher
+  * Match filters for conditions
+  * Multi-event matcher / complex window-rules
 * Actions
   * spawn-sh
 * CLI tool

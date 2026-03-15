@@ -103,6 +103,7 @@ class EventProcessor:
         # Pipeline: window events -> fullscreen detection
         self.events.pipe(
             of_type(WindowLayoutsChanged),
+            ops.debounce(0.1),  # debounce, WindowLayoutsChanged will be triggered multiple times for fullscreen window switch to other monitor
             ops.map(lambda e: self._detect_fullscreen_switch(cast(WindowLayoutsChanged, e))),
             ops.filter(lambda e: e is not None),
         ).subscribe(
