@@ -7,8 +7,10 @@ outputs {
     }
 }
 
+
+
 rules {
-    on "window-output-changed" {
+    on "vvn-window-changed-output" {
         apply-default-column-width
     }
 }

@@ -9,7 +9,7 @@ from src.vevini.niri.events import WindowOpenedOrChanged, WorkspaceActivated, Ni
 class VeviniEvent(BaseModel):
     pass
 
-class WindowOutputChanged(VeviniEvent):
+class VvnWindowChangedOutput(VeviniEvent):
     window_id: int
     old_output: str
     new_output: str
@@ -79,7 +79,7 @@ class EventProcessor:
         )
 
         self.events.pipe(
-            ops.filter(lambda e: isinstance(e, WindowOutputChanged)),
+            ops.filter(lambda e: isinstance(e, VvnWindowChangedOutput)),
         ).subscribe(
             on_next=lambda e: print(f"Output switched from {e.old_output} to {e.new_output}"),
         )
@@ -129,7 +129,7 @@ class EventProcessor:
 
         return "unknown"
 
-    def _detect_output_switch(self, event: WindowOpenedOrChanged) -> Optional[WindowOutputChanged]:
+    def _detect_output_switch(self, event: WindowOpenedOrChanged) -> Optional[VvnWindowChangedOutput]:
         """Detect if window has changed output"""
         window_id = event.window.id
         current_output = self.niri.get_focused_output().name
@@ -138,7 +138,7 @@ class EventProcessor:
         self.window_monitors[window_id] = current_output
 
         if old_output and old_output != current_output:
-            return WindowOutputChanged(
+            return VvnWindowChangedOutput(
                 window_id=window_id,
                 old_output=old_output,
                 new_output=current_output,
