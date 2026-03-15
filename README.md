@@ -1,0 +1,53 @@
+# vevini
+veni, vidi, niri!
+
+A rule-based automation daemon for the [niri](https://github.com/niri-wm/niri) Wayland compositor.
+
+Vevini listens to niri's event stream and reacts to window and workspace changes with configurable actions.
+
+## Features
+* reactive streams for niri event-stream
+* configurable actions for each event
+* niri inspired kdl configuration
+
+### Events
+* Every Niri Event is supported
+* `WindowOutputChanged`: window switched to other output
+* `WindowFullscreenChanged`: window opened/closed fullscreen
+
+### Actions
+* `apply-default-column-width`: apply default column width to a window
+* `niri-cmd`: fire a niri command via ipc
+
+## Configuration
+vevini is configured via a `config.kdl` file:
+
+```kdl
+outputs {
+    output "DP-1" {
+        default-column-width {
+            proportion 1
+        }
+    }
+
+    output "DP-2" {
+        default-column-width {
+            proportion 0.5
+        }
+    }
+}
+
+rules {
+    on "window-output-changed" {
+        apply-default-column-width
+    }
+}
+```
+
+## Requirements
+* niri compositor
+* Python 3.12+
+
+## Technologies
+* niri ipc
+* python: RxPY, niripy, kdl-py, pydantic
