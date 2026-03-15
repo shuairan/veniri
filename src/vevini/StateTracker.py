@@ -8,6 +8,7 @@ class WindowState:
     output: str
     is_fullscreen: bool
 
+
 class StateTracker:
     def __init__(self):
         self.active_window: Window | None = None

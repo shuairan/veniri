@@ -6,23 +6,20 @@ from pydantic import BaseModel, RootModel
 from src.vevini.vvn_events import VeviniEvent
 from src.vevini.actions import Action
 
-def pascal_to_kebab(name: str) -> str:
-    return re.sub(r'(?<!^)(?=[A-Z])', '-', name).lower()
 
-EVENT_NAME_TO_TYPE = {
-    cls.__name__: cls
-    for cls in NiriEvent.__subclasses__() + VeviniEvent.__subclasses__()
-}
+EVENT_NAME_TO_TYPE = {cls.__name__: cls for cls in NiriEvent.__subclasses__() + VeviniEvent.__subclasses__()}
+
 
 class RuleConfig(BaseModel):
     event_type: type[NiriEvent | VeviniEvent]
     actions: list[Action]
 
+
 class OutputConfig(BaseModel):
     default_column_width: float
 
-class OutputsConfig(RootModel[dict[str, OutputConfig]]):
 
+class OutputsConfig(RootModel[dict[str, OutputConfig]]):
     def __getitem__(self, output_name: str) -> OutputConfig:
         return self.root[output_name]
 

@@ -20,3 +20,6 @@ dev = [
 
 [tool.uv.sources]
 niripy = { git = "https://github.com/shuairan/niripy.git", rev="wip" }
+
+[tool.ruff]
+line-length = 120

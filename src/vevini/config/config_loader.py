@@ -9,9 +9,11 @@ ACTION_REGISTRY: dict[str, type[Action]] = {
     "niri-cmd": NiriCmd,
 }
 
+
 def load_config(path="config.kdl"):
     doc = kdl.parse(open(path).read())
     return parse_outputs_config(doc), parse_rules_config(doc)
+
 
 def parse_outputs_config(doc: kdl.Document) -> OutputsConfig:
     result = {}
@@ -27,10 +29,10 @@ def parse_outputs_config(doc: kdl.Document) -> OutputsConfig:
         assert proportion_node is not None, f"Missing 'proportion' for '{name}'"
         result[name] = proportion_node.args[0]
 
-    return OutputsConfig.model_validate({
-        name: {"default_column_width": proportion}
-        for name, proportion in result.items()
-    })
+    return OutputsConfig.model_validate(
+        {name: {"default_column_width": proportion} for name, proportion in result.items()}
+    )
+
 
 def parse_rules_config(doc: kdl.Document) -> list[RuleConfig]:
     rules = []
@@ -47,11 +49,11 @@ def parse_rules_config(doc: kdl.Document) -> list[RuleConfig]:
             if not action.supports_event_type(event_type):
                 supported_events_names = [t.__name__ for t in action.supported_events()]
                 raise ValueError(
-                    f"Action '{action.name}' does not support event '{event_name}'. "
-                    f"Supported: {supported_events_names}"
+                    f"Action '{action.name}' does not support event '{event_name}'. Supported: {supported_events_names}"
                 )
         rules.append(RuleConfig(event_type=event_type, actions=actions))
     return rules
+
 
 def parse_actions(rule) -> list[Action]:
     actions = []
@@ -61,6 +63,7 @@ def parse_actions(rule) -> list[Action]:
             kwargs["cmd"] = node.args[0]
         actions.append(ACTION_REGISTRY[node.name].model_validate(kwargs))
     return actions
+
 
 def resolve_event_type(event_name) -> type[AnyEvent]:
     event_type = EVENT_NAME_TO_TYPE.get(event_name)

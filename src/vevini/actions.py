@@ -6,7 +6,8 @@ from pydantic import BaseModel, computed_field
 
 from src.vevini.vvn_events import AnyEvent, VeviniEvent, VvnWindowChangedMonitor
 
-T = TypeVar('T', bound=AnyEvent)
+T = TypeVar("T", bound=AnyEvent)
+
 
 class Action(ABC, BaseModel):
     @computed_field
@@ -39,6 +40,7 @@ class ApplyDefaultColumnWidthAction(Action):
                 return
             size_change = {"SetProportion": output_config.default_column_width * 100}
             niri.action("set-column-width", change=size_change)
+
         return execute
 
 
@@ -52,4 +54,5 @@ class NiriCmd(Action):
     def bind(self, niri, config) -> Callable[[AnyEvent], None]:
         def execute(event: AnyEvent) -> None:
             niri.action(self.cmd, **self.params)
+
         return execute
