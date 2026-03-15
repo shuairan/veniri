@@ -13,7 +13,8 @@ Vevini listens to niri's event stream and reacts to window and workspace changes
 ### Events
 * Every Niri Event is supported
 * `WindowOutputChanged`: window switched to other output
-* `WindowFullscreenChanged`: window opened/closed fullscreen
+* `VvnWindowFullscreenOpened`: window opened fullscreen
+* `VvnWindowFullscreenClosed`: window closed fullscreen
 
 ### Actions
 * `apply-default-column-width`: apply default column width to a window
