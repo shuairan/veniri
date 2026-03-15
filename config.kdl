@@ -8,11 +8,11 @@ outputs {
 }
 
 rules {
-    on "vvn-window-changed-monitor" {
+    on "VvnWindowChangedMonitor" {
         apply-default-column-width
     }
 
-    on "workspace-activated" {
+    on "WorkspaceActivated" {
         //niri-cmd "spawn-sh" command="notify-send Test"
     }
 }

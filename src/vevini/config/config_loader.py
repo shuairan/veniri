@@ -40,7 +40,7 @@ def parse_rules_config(doc: kdl.Document) -> list[RuleConfig]:
 
         for action in actions:
             if not action.supports_event_type(event_type):
-                supported_events_names = [pascal_to_kebab(name.__name__) for name in action.supported_events()]
+                supported_events_names = [name.__name__ for name in action.supported_events()]
                 raise ValueError(
                     f"Action '{action.name}' does not support event '{event_name}'. "
                     f"Supported: {supported_events_names}"

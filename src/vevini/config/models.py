@@ -12,7 +12,7 @@ def pascal_to_kebab(name: str) -> str:
     return re.sub(r'(?<!^)(?=[A-Z])', '-', name).lower()
 
 EVENT_NAME_TO_TYPE = {
-    pascal_to_kebab(cls.__name__): cls
+    cls.__name__: cls
     for cls in NiriEvent.__subclasses__() + VeviniEvent.__subclasses__()
 }
 
