@@ -18,3 +18,4 @@ if __name__ == '__main__':
             processor.register_rule(rule.event_type, action.bind(niripy, outputs_config))
 
     niri_socket.subscribe(processor.process_niri_event)
+

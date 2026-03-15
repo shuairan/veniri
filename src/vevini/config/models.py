@@ -35,7 +35,7 @@ class RuleConfig(BaseModel):
         return self
 
 class OutputConfig(BaseModel):
-    default_column_width: float  # proportion, z.B. 0.5
+    default_column_width: float
 
 class OutputsConfig(RootModel[dict[str, OutputConfig]]):
 

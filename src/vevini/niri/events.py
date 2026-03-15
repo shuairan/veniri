@@ -1,28 +1,14 @@
 from datetime import datetime, timezone
 from typing import Optional, Any
 
-from niripy.models import Workspace, Window, WindowLayout, KeyboardLayouts
+from niripy.models import Workspace, Window, WindowLayout, KeyboardLayouts, Cast, Timestamp
 from pydantic import BaseModel, computed_field
-
-
-###
-class NiriTimestamp(BaseModel):
-    secs: int
-    nanos: int
-
-    @property
-    def as_datetime(self) -> datetime:
-        return datetime.fromtimestamp(self.secs, tz=timezone.utc)
-
-###
 
 class NiriEvent(BaseModel):
     @computed_field
     @property
     def name(self) -> str:
         return self.__class__.__name__
-
-###
 
 class WorkspacesChanged(NiriEvent):
     workspaces: list[Workspace]
@@ -53,7 +39,7 @@ class WindowFocusChanged(NiriEvent):
 
 class WindowFocusTimestampChanged(NiriEvent):
     id: int
-    focus_timestamp: Optional[NiriTimestamp]
+    focus_timestamp: Optional[Timestamp]
 
 class WindowUrgencyChanged(NiriEvent):
     id: int
@@ -76,6 +62,15 @@ class ConfigLoaded(NiriEvent):
 
 class ScreenshotCaptured(NiriEvent):
     path: Optional[str]
+
+class CastsChanged(NiriEvent):
+    casts: list[Cast]
+
+class CastStartedOrChanged(NiriEvent):
+    cast: Cast
+
+class CastStopped(NiriEvent):
+    stream_id: int
 
 ###
 
