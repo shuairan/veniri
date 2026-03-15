@@ -8,7 +8,7 @@ class VeviniEvent(BaseModel):
 
 AnyEvent = NiriEvent | VeviniEvent
 
-class VvnWindowChangedOutput(VeviniEvent):
+class VvnWindowChangedMonitor(VeviniEvent):
     window_id: int
     old_output: str
     new_output: str

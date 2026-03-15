@@ -8,7 +8,7 @@ outputs {
 }
 
 rules {
-    on "vvn-window-changed-output" {
+    on "vvn-window-changed-monitor" {
         apply-default-column-width
     }
 

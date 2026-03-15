@@ -4,7 +4,7 @@ from typing import Literal, Callable, TypeVar
 from pydantic import BaseModel, computed_field
 
 from src.vevini.niri.events import NiriEvent
-from src.vevini.vvn_events import AnyEvent, VvnWindowChangedOutput, VeviniEvent
+from src.vevini.vvn_events import AnyEvent, VvnWindowChangedMonitor, VeviniEvent
 
 T = TypeVar('T', bound=AnyEvent)
 
@@ -27,10 +27,10 @@ class Action(ABC, BaseModel):
 
 class ApplyDefaultColumnWidthAction(Action):
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
-        return (VvnWindowChangedOutput,)
+        return (VvnWindowChangedMonitor,)
 
     def bind(self, niri, config) -> Callable[[T], None]:
-        def execute(event: VvnWindowChangedOutput) -> None:
+        def execute(event: VvnWindowChangedMonitor) -> None:
             output_name = event.new_output
             output_config = config.get(output_name)
             if output_config is None:

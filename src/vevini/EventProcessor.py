@@ -9,7 +9,7 @@ from typing import Optional, Callable
 from src.vevini.StateTracker import StateTracker
 from src.vevini.niri.events import WindowOpenedOrChanged, WorkspaceActivated, NiriEvent, WindowFocusChanged, \
     WindowLayoutsChanged
-from src.vevini.vvn_events import AnyEvent, VvnWindowChangedOutput, VvnWindowFullscreenOpened, VvnWindowFullscreenClosed
+from src.vevini.vvn_events import AnyEvent, VvnWindowChangedMonitor, VvnWindowFullscreenOpened, VvnWindowFullscreenClosed
 
 
 # Helper Functions
@@ -40,7 +40,6 @@ class EventProcessor:
         self.events = Subject()
 
         # State tracking
-        self.window_monitors: dict[int, str] = {}  # window_id -> monitor
         self.window_state: dict[int, WindowState] = {}
         self._init_state()
 
@@ -57,6 +56,7 @@ class EventProcessor:
             self.state.update_window_output(self.state.active_window.id, output)
 
     def _setup_pipelines(self):
+        # Pipeline: Workspace activated -> active window tracking
         self.events.pipe(
             of_type(WindowFocusChanged),
             ops.map(lambda e: self._track_active_window(e)),
@@ -65,7 +65,7 @@ class EventProcessor:
             on_error=lambda e: print(f"Error: {e}")
         )
 
-        # Pipeline 1: Workspace activated -> output tracking
+        # Pipeline: Workspace activated -> active output tracking
         self.events.pipe(
             of_type(WorkspaceActivated),
             ops.map(lambda e: self._track_active_output(e)),
@@ -74,17 +74,17 @@ class EventProcessor:
             on_error=lambda e: print(f"Error: {e}")
         )
 
-        # Pipeline 2: window events -> output changed detection
+        # Pipeline: window events -> output changed detection
         self.events.pipe(
             of_type(WindowOpenedOrChanged),
-            ops.map(lambda e: self._detect_output_switch(e)),
+            ops.map(lambda e: self._detect_monitor_switch(e)),
             ops.filter(lambda e: e is not None),
         ).subscribe(
             on_next=lambda e: self.events.on_next(e),
             on_error=lambda e: print(f"Error: {e}")
         )
 
-        # Pipeline 3: window events -> fullscreen detection
+        # Pipeline: window events -> fullscreen detection
         self.events.pipe(
             of_type(WindowLayoutsChanged),
             ops.map(lambda e: self._detect_fullscreen_switch(e)),
@@ -96,7 +96,7 @@ class EventProcessor:
 
         # Print infos
         self.events.pipe(
-            ops.filter(lambda e: isinstance(e, VvnWindowChangedOutput)),
+            ops.filter(lambda e: isinstance(e, VvnWindowChangedMonitor)),
         ).subscribe(
             on_next=lambda e: print(f"Output switched from {e.old_output} to {e.new_output}"),
         )
@@ -133,10 +133,11 @@ class EventProcessor:
         )
 
     def _track_active_window(self, event: WindowFocusChanged):
+        """Track active window and safe to state"""
         try:
             self.state.active_window = self.niri.get_focused_window()
             output = self.niri.get_focused_output().name
-            self.window_monitors[event.id] = output
+            self.state.update_window_output(event.id, output)
         except Exception as e:
             print(f"Error tracking window: {e}")
         return event.id
@@ -152,16 +153,16 @@ class EventProcessor:
 
         return "unknown"
 
-    def _detect_output_switch(self, event: WindowOpenedOrChanged) -> Optional[VvnWindowChangedOutput]:
+    def _detect_monitor_switch(self, event: WindowOpenedOrChanged) -> Optional[VvnWindowChangedMonitor]:
         """Detect if window has changed output"""
         window_id = event.window.id
         current_output = self.niri.get_focused_output().name
 
-        old_output = self.window_monitors.get(window_id)
-        self.window_monitors[window_id] = current_output
+        old_output = self.state.get_window_state(window_id).output
+        self.state.update_window_output(window_id, current_output)
 
         if old_output and old_output != current_output:
-            return VvnWindowChangedOutput(
+            return VvnWindowChangedMonitor(
                 window_id=window_id,
                 old_output=old_output,
                 new_output=current_output,
@@ -170,6 +171,7 @@ class EventProcessor:
         return None
 
     def _detect_fullscreen_switch(self, event: WindowLayoutsChanged) -> Optional[VvnWindowFullscreenOpened | VvnWindowFullscreenClosed]:
+        """Detect if window has switched to fullscreen (or left fullscreen)"""
         active_window = self.state.active_window
         active_output = self.state.active_output
         layout = next((layout for wid, layout in event.changes if wid == active_window.id), None)

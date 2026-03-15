@@ -12,7 +12,7 @@ Vevini listens to niri's event stream and reacts to window and workspace changes
 
 ### Events
 * Every Niri Event is supported
-* `WindowOutputChanged`: window switched to other output
+* `VvnWindowChangedMonitor`: window switched to other output
 * `VvnWindowFullscreenOpened`: window opened fullscreen
 * `VvnWindowFullscreenClosed`: window closed fullscreen
 
@@ -39,7 +39,7 @@ outputs {
 }
 
 rules {
-    on "window-output-changed" {
+    on "vvn-window-changed-monitor" {
         apply-default-column-width
     }
 }
