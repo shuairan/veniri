@@ -9,7 +9,7 @@ from src.vevini.vvn_events import AnyEvent, VeviniEvent, VvnWindowChangedMonitor
 T = TypeVar('T', bound=AnyEvent)
 
 class Action(ABC, BaseModel):
-    @computed_field  # type: ignore[prop-decorator]
+    @computed_field
     @property
     def name(self) -> str:
         return self.__class__.__name__

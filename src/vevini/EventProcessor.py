@@ -108,7 +108,7 @@ class EventProcessor:
         self.events.pipe(
             of_type(WindowOpenedOrChanged),
             ops.buffer_with_time(timespan=timedelta(seconds=1)),
-            ops.filter(lambda events: len(events) > 3),     # type: ignore
+            ops.filter(lambda events: len(events) > 3),
         ).subscribe(
             on_next=lambda events: print(f"Burst detected: {len(events)} windows in 1 sec"),
             on_error=lambda e: print(f"Error: {e}")
