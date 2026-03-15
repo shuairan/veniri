@@ -3,8 +3,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, RootModel, Field, model_validator
 
-from src.vevini.EventProcessor import VeviniEvent
-from src.vevini.actions import ApplyDefaultColumnWidthAction
+from src.vevini.vvn_events import VeviniEvent
+from src.vevini.actions import ApplyDefaultColumnWidthAction, Action
 from src.vevini.niri.events import NiriEvent
 
 
@@ -16,23 +16,9 @@ EVENT_NAME_TO_TYPE = {
     for cls in NiriEvent.__subclasses__() + VeviniEvent.__subclasses__()
 }
 
-Action = Annotated[
-    ApplyDefaultColumnWidthAction,
-    Field(discriminator="type")
-]
-
 class RuleConfig(BaseModel):
-    event: str
+    event_type: type[NiriEvent | VeviniEvent]
     actions: list[Action]
-    event_type: type[NiriEvent | VeviniEvent] = Field(default=None, exclude=True, init=False)
-
-    @model_validator(mode="after")
-    def resolve_event_type(self) -> "RuleConfig":
-        event_type = EVENT_NAME_TO_TYPE.get(self.event)
-        if event_type is None:
-            raise ValueError(f"Unknown event '{self.event}', known: {list(EVENT_NAME_TO_TYPE.keys())}")
-        self.event_type = event_type
-        return self
 
 class OutputConfig(BaseModel):
     default_column_width: float

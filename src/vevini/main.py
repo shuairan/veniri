@@ -11,11 +11,10 @@ if __name__ == '__main__':
     niripy = Instance()
     processor = EventProcessor(niripy)
 
-    outputs_config, rules = load_config()
+    config, rules = load_config()
 
     for rule in rules:
         for action in rule.actions:
-            processor.register_rule(rule.event_type, action.bind(niripy, outputs_config))
+            processor.register_rule(rule.event_type, action.bind(niripy, config))
 
     niri_socket.subscribe(processor.process_niri_event)
-

@@ -1,24 +1,31 @@
-from abc import abstractmethod
+from abc import abstractmethod, ABC
 from typing import Literal, Callable, TypeVar
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 
-from src.vevini.EventProcessor import VvnWindowChangedOutput, VeviniEvent
-from src.vevini.niri.events import NiriEvent
+from src.vevini.vvn_events import AnyEvent, VvnWindowChangedOutput
 
-AnyEvent = NiriEvent | VeviniEvent
 T = TypeVar('T', bound=AnyEvent)
 
-class Action(BaseModel):
+class Action(ABC, BaseModel):
+    @computed_field
+    @property
+    def name(self) -> str:
+        return self.__class__.__name__
+
+    @abstractmethod
+    def supported_events(self) -> tuple[type[AnyEvent], ...]:
+        pass
+
     @abstractmethod
     def bind(self, niri, outputs_config) -> Callable[[AnyEvent], None]:
         pass
 
-class ApplyDefaultColumnWidthAction(BaseModel):
-    type: Literal["apply-default-column-width"]
+class ApplyDefaultColumnWidthAction(Action):
+    def supported_events(self) -> tuple[type[AnyEvent], ...]:
+        return (VvnWindowChangedOutput,)
 
-    @staticmethod
-    def bind(niri, outputs_config) -> Callable[[T], None]:
+    def bind(self, niri, outputs_config) -> Callable[[T], None]:
         def execute(event: VvnWindowChangedOutput) -> None:
             output_name = event.new_output
             config = outputs_config.get(output_name)
@@ -29,3 +36,13 @@ class ApplyDefaultColumnWidthAction(BaseModel):
 
         return execute
 
+class NiriCmd(Action):
+    cmd: str
+
+    def supported_events(self) -> tuple[type[AnyEvent], ...]:
+        return (AnyEvent,)
+
+    def bind(self, niri, outputs_config) -> Callable[[T], None]:
+        def execute(event: AnyEvent) -> None:
+            niri.action(self.cmd)
+        return execute

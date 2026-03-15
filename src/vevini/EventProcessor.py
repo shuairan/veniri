@@ -5,17 +5,8 @@ from datetime import timedelta
 from typing import Optional, Callable
 
 from src.vevini.niri.events import WindowOpenedOrChanged, WorkspaceActivated, NiriEvent, WindowFocusChanged
+from src.vevini.vvn_events import AnyEvent, VvnWindowChangedOutput
 
-class VeviniEvent(BaseModel):
-    pass
-
-class VvnWindowChangedOutput(VeviniEvent):
-    window_id: int
-    old_output: str
-    new_output: str
-    timestamp: Timestamp
-
-AnyEvent = NiriEvent | VeviniEvent
 
 # Helper Functions
 def of_type(*event_types: type[AnyEvent]):
