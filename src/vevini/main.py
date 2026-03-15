@@ -3,7 +3,7 @@ from vevini.config.config_loader import load_config
 from vevini.logger import (logger)
 from niripy import Instance
 
-if __name__ == "__main__":
+def main():
     niripy = Instance()
     processor = EventProcessor(niripy)
 
@@ -18,3 +18,6 @@ if __name__ == "__main__":
             processor.process_niri_event(event)
     except KeyboardInterrupt:
         logger.info("Shutting down...")
+
+if __name__ == "__main__":
+    main()

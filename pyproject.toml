@@ -18,6 +18,9 @@ dev = [
     "ty>=0.0.23",
 ]
 
+[project.scripts]
+vevini = "vevini.main:main"
+
 [tool.uv.sources]
 niripy = { git = "https://github.com/shuairan/niripy.git", rev="wip" }
 
