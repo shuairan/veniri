@@ -3,8 +3,8 @@ import re
 from niripy.events import NiriEvent
 from pydantic import BaseModel, RootModel
 
-from src.vevini.vvn_events import VeviniEvent
-from src.vevini.actions import Action
+from vevini.vvn_events import VeviniEvent
+from vevini.actions import Action
 
 
 EVENT_NAME_TO_TYPE = {cls.__name__: cls for cls in NiriEvent.__subclasses__() + VeviniEvent.__subclasses__()}

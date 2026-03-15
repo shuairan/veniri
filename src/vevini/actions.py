@@ -4,7 +4,7 @@ from typing import Callable, TypeVar
 from niripy.events import NiriEvent
 from pydantic import BaseModel, computed_field
 
-from src.vevini.vvn_events import AnyEvent, VeviniEvent, VvnWindowChangedMonitor
+from vevini.vvn_events import AnyEvent, VeviniEvent, VvnWindowChangedMonitor
 
 T = TypeVar("T", bound=AnyEvent)
 

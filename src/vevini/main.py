@@ -1,6 +1,6 @@
-from src.vevini.EventProcessor import EventProcessor
-from src.vevini.config.config_loader import load_config
-from src.vevini.logger import logger
+from vevini.EventProcessor import EventProcessor
+from vevini.config.config_loader import load_config
+from vevini.logger import (logger)
 from niripy import Instance
 
 if __name__ == "__main__":
