@@ -1,7 +1,6 @@
+from niripy.events import NiriEvent
 from niripy.models import Timestamp, Window
 from pydantic import BaseModel
-
-from src.vevini.niri.events import NiriEvent
 
 class VeviniEvent(BaseModel):
     pass

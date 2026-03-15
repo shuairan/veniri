@@ -1,13 +1,9 @@
-import os
 
 from src.vevini.EventProcessor import EventProcessor
 from src.vevini.config.config_loader import load_config
-from src.vevini.niri.nirisocket import NiriSocket
 from niripy import Instance
 
 if __name__ == '__main__':
-    niri_socket = NiriSocket(os.environ["NIRI_SOCKET"])
-
     niripy = Instance()
     processor = EventProcessor(niripy)
 
@@ -18,6 +14,6 @@ if __name__ == '__main__':
             processor.register_rule(rule.event_type, action.bind(niripy, config))
 
     try:
-        niri_socket.subscribe(processor.process_niri_event)
+        niripy.subscribe(processor.process_niri_event)
     except KeyboardInterrupt:
         print("Shutting down...")

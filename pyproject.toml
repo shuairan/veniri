@@ -5,7 +5,7 @@ description = "Add your description here"
 requires-python = ">=3.13"
 dependencies = [
     "kdl-py>=1.2.0",
-    "niripy>=0.2.7",
+    "niripy",
     "pydantic>=2.12.5",
     "pydantic-core>=2.41.5",
     "reactivex>=4.1.0",
@@ -15,3 +15,6 @@ dependencies = [
 dev = [
     "ruff>=0.15.6",
 ]
+
+[tool.uv.sources]
+niripy = { git = "https://github.com/shuairan/niripy.git", rev="events" }

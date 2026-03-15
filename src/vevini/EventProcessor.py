@@ -1,13 +1,12 @@
 from dataclasses import dataclass
 
 from niripy import Instance
-from niripy.models import Output, Window
 from reactivex import Subject, operators as ops
 from datetime import timedelta
 from typing import Optional, Callable
 
 from src.vevini.StateTracker import StateTracker
-from src.vevini.niri.events import WindowOpenedOrChanged, WorkspaceActivated, NiriEvent, WindowFocusChanged, \
+from niripy.events import WindowOpenedOrChanged, WorkspaceActivated, NiriEvent, WindowFocusChanged, \
     WindowLayoutsChanged
 from src.vevini.vvn_events import AnyEvent, VvnWindowChangedMonitor, VvnWindowFullscreenOpened, VvnWindowFullscreenClosed
 

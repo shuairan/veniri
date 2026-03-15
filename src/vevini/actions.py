@@ -1,10 +1,9 @@
 from abc import abstractmethod, ABC
-from typing import Literal, Callable, TypeVar
+from typing import Callable, TypeVar
 
 from pydantic import BaseModel, computed_field
 
-from src.vevini.niri.events import NiriEvent
-from src.vevini.vvn_events import AnyEvent, VvnWindowChangedMonitor, VeviniEvent
+from src.vevini.vvn_events import AnyEvent, VvnWindowChangedMonitor
 
 T = TypeVar('T', bound=AnyEvent)
 

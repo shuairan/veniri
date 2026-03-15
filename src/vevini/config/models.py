@@ -1,12 +1,10 @@
 import re
-from typing import Annotated
 
-from pydantic import BaseModel, RootModel, Field, model_validator
+from niripy.events import NiriEvent
+from pydantic import BaseModel, RootModel
 
 from src.vevini.vvn_events import VeviniEvent
-from src.vevini.actions import ApplyDefaultColumnWidthAction, Action
-from src.vevini.niri.events import NiriEvent
-
+from src.vevini.actions import Action
 
 def pascal_to_kebab(name: str) -> str:
     return re.sub(r'(?<!^)(?=[A-Z])', '-', name).lower()

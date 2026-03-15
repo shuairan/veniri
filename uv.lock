@@ -23,13 +23,9 @@ wheels = [
 [[package]]
 name = "niripy"
 version = "0.2.7"
-source = { registry = "https://pypi.org/simple" }
+source = { git = "https://github.com/shuairan/niripy.git?rev=events#55a49c4aae8890bff838342523969908b0262556" }
 dependencies = [
     { name = "pydantic" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/c7/87/04528464643a03011907b13fb8ee922b1e599c0687f76216a6763803e8d1/niripy-0.2.7.tar.gz", hash = "sha256:60b6187f86e63a870883235b4678383ffd2160137af643e841b62241151a6ac0", size = 13712, upload-time = "2026-02-24T00:24:13.957Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/df/f3/34d837c94be35fe7f1539d6f8719b11b7c6cb81f8dca2cb02adfbfa32904/niripy-0.2.7-py3-none-any.whl", hash = "sha256:c4abfea474d5564f0ab74a7c20fd4cf4a52854fc1a4250f52af530f9dc83be09", size = 15754, upload-time = "2026-02-24T00:24:14.625Z" },
 ]
 
 [[package]]
@@ -178,7 +174,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "kdl-py", specifier = ">=1.2.0" },
-    { name = "niripy", specifier = ">=0.2.7" },
+    { name = "niripy", git = "https://github.com/shuairan/niripy.git?rev=events" },
     { name = "pydantic", specifier = ">=2.12.5" },
     { name = "pydantic-core", specifier = ">=2.41.5" },
     { name = "reactivex", specifier = ">=4.1.0" },

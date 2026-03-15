@@ -1,7 +1,7 @@
 import kdl
 
 from src.vevini.actions import Action, ApplyDefaultColumnWidthAction, NiriCmd
-from src.vevini.config.models import RuleConfig, OutputsConfig, EVENT_NAME_TO_TYPE, pascal_to_kebab
+from src.vevini.config.models import RuleConfig, OutputsConfig, EVENT_NAME_TO_TYPE
 from src.vevini.vvn_events import AnyEvent
 
 ACTION_REGISTRY: dict[str, type[Action]] = {
