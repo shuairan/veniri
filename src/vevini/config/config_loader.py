@@ -39,7 +39,7 @@ def parse_rules_config(doc: kdl.Document) -> list[RuleConfig]:
         actions = parse_actions(rule)
 
         for action in actions:
-            if event_type not in action.supported_events():
+            if not action.supports_event_type(event_type):
                 supported_events_names = [pascal_to_kebab(name.__name__) for name in action.supported_events()]
                 raise ValueError(
                     f"Action '{action.name}' does not support event '{event_name}'. "
@@ -52,8 +52,11 @@ def parse_rules_config(doc: kdl.Document) -> list[RuleConfig]:
 def parse_actions(rule) -> list[Action]:
     actions = []
     for node in rule.nodes:
-        kwargs = {child.name: child.args[0] for child in node.nodes}
-        actions.append(ACTION_REGISTRY[node.name].model_validate(kwargs))
+        action_name = node.name
+        kwargs = {"params": dict(node.props)}
+        if node.args:
+            kwargs["cmd"] = node.args[0]
+        actions.append(ACTION_REGISTRY[action_name].model_validate(kwargs))
     return actions
 
 def resolve_event_type(event_name) -> type[AnyEvent]:

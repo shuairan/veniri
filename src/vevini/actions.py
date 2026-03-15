@@ -3,7 +3,8 @@ from typing import Literal, Callable, TypeVar
 
 from pydantic import BaseModel, computed_field
 
-from src.vevini.vvn_events import AnyEvent, VvnWindowChangedOutput
+from src.vevini.niri.events import NiriEvent
+from src.vevini.vvn_events import AnyEvent, VvnWindowChangedOutput, VeviniEvent
 
 T = TypeVar('T', bound=AnyEvent)
 
@@ -17,32 +18,36 @@ class Action(ABC, BaseModel):
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         pass
 
+    def supports_event_type(self, event_type: type[AnyEvent]) -> bool:
+        return any(issubclass(event_type, supported) for supported in self.supported_events())
+
     @abstractmethod
-    def bind(self, niri, outputs_config) -> Callable[[AnyEvent], None]:
+    def bind(self, niri, config) -> Callable[[AnyEvent], None]:
         pass
 
 class ApplyDefaultColumnWidthAction(Action):
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (VvnWindowChangedOutput,)
 
-    def bind(self, niri, outputs_config) -> Callable[[T], None]:
+    def bind(self, niri, config) -> Callable[[T], None]:
         def execute(event: VvnWindowChangedOutput) -> None:
             output_name = event.new_output
-            config = outputs_config.get(output_name)
-            if config is None:
+            output_config = config.get(output_name)
+            if output_config is None:
                 return
-            size_change = {"SetProportion": config.default_column_width*100}
+            size_change = {"SetProportion": output_config.default_column_width*100}
             niri.action("set-column-width", change=size_change)
 
         return execute
 
 class NiriCmd(Action):
     cmd: str
+    params: dict = {}
 
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (AnyEvent,)
 
-    def bind(self, niri, outputs_config) -> Callable[[T], None]:
+    def bind(self, niri, config) -> Callable[[T], None]:
         def execute(event: AnyEvent) -> None:
-            niri.action(self.cmd)
+            niri.action(self.cmd,  **self.params)
         return execute
