@@ -11,7 +11,6 @@ class VvnWindowChangedMonitor(VeviniEvent):
     window_id: int
     old_output: str
     new_output: str
-    timestamp: Timestamp
 
 class VvnWindowFullscreenOpened(VeviniEvent):
     window: Window

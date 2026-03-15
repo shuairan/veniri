@@ -49,6 +49,19 @@ rules {
 * niri compositor
 * Python 3.12+
 
+## Roadmap
+
+* Logging + Tests
+* Features
+  * Column state restore for fullscreen
+  * Match filter for conditions
+  * Multi-event matcher
+* Actions
+  * spawn-sh
+* CLI tool: filtered event-stream output for window-id(s)
+
 ## Technologies
 * niri ipc
 * python: RxPY, niripy, kdl-py, pydantic
+
+

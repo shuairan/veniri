@@ -1,14 +1,15 @@
 from abc import abstractmethod, ABC
 from typing import Callable, TypeVar
 
+from niripy.events import NiriEvent
 from pydantic import BaseModel, computed_field
 
-from src.vevini.vvn_events import AnyEvent, VvnWindowChangedMonitor
+from src.vevini.vvn_events import AnyEvent, VeviniEvent, VvnWindowChangedMonitor
 
 T = TypeVar('T', bound=AnyEvent)
 
 class Action(ABC, BaseModel):
-    @computed_field
+    @computed_field  # type: ignore[prop-decorator]
     @property
     def name(self) -> str:
         return self.__class__.__name__
@@ -24,29 +25,31 @@ class Action(ABC, BaseModel):
     def bind(self, niri, config) -> Callable[[AnyEvent], None]:
         pass
 
+
 class ApplyDefaultColumnWidthAction(Action):
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (VvnWindowChangedMonitor,)
 
-    def bind(self, niri, config) -> Callable[[T], None]:
-        def execute(event: VvnWindowChangedMonitor) -> None:
+    def bind(self, niri, config) -> Callable[[AnyEvent], None]:
+        def execute(event: AnyEvent) -> None:
+            assert isinstance(event, VvnWindowChangedMonitor)
             output_name = event.new_output
             output_config = config.get(output_name)
             if output_config is None:
                 return
-            size_change = {"SetProportion": output_config.default_column_width*100}
+            size_change = {"SetProportion": output_config.default_column_width * 100}
             niri.action("set-column-width", change=size_change)
-
         return execute
+
 
 class NiriCmd(Action):
     cmd: str
     params: dict = {}
 
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
-        return (AnyEvent,)
+        return (NiriEvent, VeviniEvent)
 
-    def bind(self, niri, config) -> Callable[[T], None]:
+    def bind(self, niri, config) -> Callable[[AnyEvent], None]:
         def execute(event: AnyEvent) -> None:
-            niri.action(self.cmd,  **self.params)
+            niri.action(self.cmd, **self.params)
         return execute

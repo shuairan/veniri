@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from niripy import Instance
 from reactivex import Subject, operators as ops
 from datetime import timedelta
-from typing import Optional, Callable
+from typing import Optional, Callable, cast
 
 from src.vevini.StateTracker import StateTracker
 from niripy.events import WindowOpenedOrChanged, WorkspaceActivated, NiriEvent, WindowFocusChanged, \
@@ -36,7 +36,7 @@ class EventProcessor:
     def __init__(self, niri: Instance):
         self.niri = niri
         self.state = StateTracker()
-        self.events = Subject()
+        self.events : Subject = Subject()
 
         # State tracking
         self.window_state: dict[int, WindowState] = {}
@@ -58,7 +58,7 @@ class EventProcessor:
         # Pipeline: Workspace activated -> active window tracking
         self.events.pipe(
             of_type(WindowFocusChanged),
-            ops.map(lambda e: self._track_active_window(e)),
+            ops.map(lambda e: self._track_active_window(cast(WindowFocusChanged, e))),
         ).subscribe(
             on_next=lambda window: print(f"Active window: {window}"),
             on_error=lambda e: print(f"Error: {e}")
@@ -67,7 +67,7 @@ class EventProcessor:
         # Pipeline: Workspace activated -> active output tracking
         self.events.pipe(
             of_type(WorkspaceActivated),
-            ops.map(lambda e: self._track_active_output(e)),
+            ops.map(lambda e: self._track_active_output(cast(WorkspaceActivated, e))),
         ).subscribe(
             on_next=lambda monitor: print(f"Active monitor: {monitor}"),
             on_error=lambda e: print(f"Error: {e}")
@@ -76,7 +76,7 @@ class EventProcessor:
         # Pipeline: window events -> output changed detection
         self.events.pipe(
             of_type(WindowOpenedOrChanged),
-            ops.map(lambda e: self._detect_monitor_switch(e)),
+            ops.map(lambda e: self._detect_monitor_switch(cast(WindowOpenedOrChanged, e))),
             ops.filter(lambda e: e is not None),
         ).subscribe(
             on_next=lambda e: self.events.on_next(e),
@@ -86,7 +86,7 @@ class EventProcessor:
         # Pipeline: window events -> fullscreen detection
         self.events.pipe(
             of_type(WindowLayoutsChanged),
-            ops.map(lambda e: self._detect_fullscreen_switch(e)),
+            ops.map(lambda e: self._detect_fullscreen_switch(cast(WindowLayoutsChanged, e))),
             ops.filter(lambda e: e is not None),
         ).subscribe(
             on_next=lambda e: self.events.on_next(e),
@@ -108,7 +108,7 @@ class EventProcessor:
         self.events.pipe(
             of_type(WindowOpenedOrChanged),
             ops.buffer_with_time(timespan=timedelta(seconds=1)),
-            ops.filter(lambda events: len(events) > 3),
+            ops.filter(lambda events: len(events) > 3),     # type: ignore
         ).subscribe(
             on_next=lambda events: print(f"Burst detected: {len(events)} windows in 1 sec"),
             on_error=lambda e: print(f"Error: {e}")
@@ -136,7 +136,8 @@ class EventProcessor:
         try:
             self.state.active_window = self.niri.get_focused_window()
             output = self.niri.get_focused_output().name
-            self.state.update_window_output(event.id, output)
+            if event.id is not None:
+                self.state.update_window_output(event.id, output)
         except Exception as e:
             print(f"Error tracking window: {e}")
         return event.id
@@ -164,8 +165,7 @@ class EventProcessor:
             return VvnWindowChangedMonitor(
                 window_id=window_id,
                 old_output=old_output,
-                new_output=current_output,
-                timestamp=event.window.focus_timestamp
+                new_output=current_output
             )
         return None
 
@@ -173,6 +173,8 @@ class EventProcessor:
         """Detect if window has switched to fullscreen (or left fullscreen)"""
         active_window = self.state.active_window
         active_output = self.state.active_output
+        if not active_window or not active_output or not active_output.logical:
+            return None
         layout = next((layout for wid, layout in event.changes if wid == active_window.id), None)
         output_size = (active_output.logical.width, active_output.logical.height)
         if layout:
