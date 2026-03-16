@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Optional, Callable, cast, Any
 
 from veniri.config.config_loader import OutputsConfig
-from veniri.rules.rule_config import RuleConfig
+from veniri.config.rule_config import RuleConfig
 from veniri.logger import logger
 from veniri.StateTracker import StateTracker
 from niripy.events import (

@@ -5,7 +5,7 @@ from niripy.events import NiriEvent
 from niripy.instances import ActionCmd
 from pydantic import BaseModel
 
-from veniri.config.types import OutputsConfig
+from veniri.config.output_config import OutputsConfig
 from veniri.rules.types import Action
 from veniri.veniri_events import AnyEvent, VnrWindowChangedMonitor, VeniriEvent
 

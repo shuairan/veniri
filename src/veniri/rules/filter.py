@@ -1,5 +1,5 @@
 import re
-from typing import cast, Any
+from typing import Any
 
 from niripy.events import  WindowOpenedOrChanged
 

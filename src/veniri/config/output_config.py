@@ -17,3 +17,4 @@ class OutputsConfig(RootModel[dict[str, OutputConfig]]):
 
     def items(self):
         return self.root.items()
+

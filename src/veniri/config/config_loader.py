@@ -1,10 +1,10 @@
 import kdl
 
-from veniri.config.types import OutputsConfig
+from veniri.config.output_config import OutputsConfig
 from veniri.rules.actions import Action
 from veniri.rules.filter import Filter
 from veniri.rules.registry import ACTION_REGISTRY, FILTER_REGISTRY
-from veniri.rules.rule_config import RuleConfig, EVENT_NAME_TO_TYPE
+from veniri.config.rule_config import RuleConfig, EVENT_NAME_TO_TYPE
 from veniri.veniri_events import AnyEvent
 
 
