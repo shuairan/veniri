@@ -16,11 +16,12 @@ rules {
         //niri-cmd "spawn-sh" command="notify-send Test"
     }
 
-    on "WindowOpenedOrChanged" {
-        match app-id=r#"^com.mitchellh.ghostty$"# title="float"
+    //on "WindowOpenedOrChanged" {
+    //    match app-id=r#"^com.mitchellh.ghostty$"# title="float"
+    //    spawn-sh "notify-send 'ghostty float'"
+    //    niri-cmd "move-window-to-floating" id="{id}"
+    //}
 
-        spawn-sh "notify-send 'ghostty float'"
-
-        niri-cmd "move-window-to-floating" id="{id}"
+    on "WindowLayoutsChanged" {
     }
 }

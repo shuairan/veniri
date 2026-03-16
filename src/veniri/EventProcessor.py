@@ -5,7 +5,7 @@ from reactivex import Subject, operators as ops, Observable
 from datetime import timedelta
 from typing import Optional, Callable, cast, Any
 
-from veniri.config_loader import OutputsConfig
+from veniri.config.config_loader import OutputsConfig
 from veniri.rules.rule_config import RuleConfig
 from veniri.logger import logger
 from veniri.StateTracker import StateTracker

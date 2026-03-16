@@ -1,7 +1,7 @@
 import argparse
 import os
 from veniri.EventProcessor import EventProcessor
-from veniri.config_loader import load_config
+from veniri.config.config_loader import load_config
 from veniri.logger import logger
 from niripy import Instance
 

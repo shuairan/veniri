@@ -18,7 +18,7 @@ class StateTracker:
         self.active_output: Output | None = None
         self.outputs: list[Output] = []
         self._window_states: dict[int, WindowState] = {}
-        self.windows = list[Window]
+        self.windows: dict[int, Window] = {}
 
     # --- Window States ---
     def get_window_state(self, window_id: int) -> WindowState:

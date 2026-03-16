@@ -1,39 +1,22 @@
 import subprocess
-from abc import abstractmethod, ABC
 
 from niripy import Instance
+from niripy.events import NiriEvent
 from niripy.instances import ActionCmd
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel
 
-from veniri.veniri_events import AnyEvent, VnrWindowChangedMonitor
+from veniri.config.types import OutputsConfig
+from veniri.rules.types import Action
+from veniri.veniri_events import AnyEvent, VnrWindowChangedMonitor, VeniriEvent
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-if TYPE_CHECKING:
-    from veniri.config_loader import OutputsConfig
-
-class Action(ABC, BaseModel):
-    @computed_field
-    @property
-    def name(self) -> str:
-        return self.__class__.__name__
-
-    @abstractmethod
-    def supported_events(self) -> tuple[type[AnyEvent], ...]:
-        pass
-
-    def supports_event_type(self, event_type: type[AnyEvent]) -> bool:
-        return any(issubclass(event_type, supported) for supported in self.supported_events())
-
-    @abstractmethod
-    def execute(self, event: AnyEvent, niri: Instance, config: 'OutputsConfig') -> None:
-        pass
 
 class ApplyDefaultColumnWidthAction(Action):
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (VnrWindowChangedMonitor,)
 
-    def execute(self, event: AnyEvent, niri: Instance, config: 'OutputsConfig') -> None:
+    def execute(self, event: AnyEvent, niri: Instance, config: OutputsConfig) -> None:
         assert isinstance(event, VnrWindowChangedMonitor)
         output_name = event.new_output
         output_config = config.get(output_name)
@@ -48,9 +31,9 @@ class NiriCmd(Action):
     params: dict[str, str] = {}
 
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
-        return (AnyEvent,)
+        return (NiriEvent, VeniriEvent)
 
-    def execute(self, event: AnyEvent, niri: Instance, config: 'OutputsConfig') -> None:
+    def execute(self, event: AnyEvent, niri: Instance, config: OutputsConfig) -> None:
         params = NiriCmd.resolve_params(event, self.params)
         niri.action(self.cmd, **params)
 
@@ -81,7 +64,7 @@ class SpawnSh(Action):
     params: dict = {}
 
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
-        return (AnyEvent,)
+        return (NiriEvent, VeniriEvent)
 
-    def execute(self, event: AnyEvent, niri: Instance, config: 'OutputsConfig') -> None:
+    def execute(self, event: AnyEvent, niri: Instance, config: OutputsConfig) -> None:
         subprocess.run(["sh", "-c", self.cmd], **self.params)
