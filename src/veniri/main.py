@@ -12,7 +12,7 @@ DEFAULT_CONFIG = """outputs {
 }
 
 rules {
-    on "VvnWindowChangedMonitor" {
+    on "VnrWindowChangedMonitor" {
         apply-default-column-width
     }
 }

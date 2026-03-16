@@ -12,9 +12,9 @@ veniri listens to niri's event stream and reacts to window and workspace changes
 
 ### Events
 * Every Niri Event is supported
-* `VvnWindowChangedMonitor`: window switched to other output
-* `VvnWindowFullscreenOpened`: window opened fullscreen
-* `VvnWindowFullscreenClosed`: window closed fullscreen
+* `VnrWindowChangedMonitor`: window switched to other output
+* `VnrWindowFullscreenOpened`: window opened fullscreen
+* `VnrWindowFullscreenClosed`: window closed fullscreen
 
 ### Actions
 * `apply-default-column-width`: apply default column width to a window
@@ -39,7 +39,7 @@ outputs {
 }
 
 rules {
-    on "vvn-window-changed-monitor" {
+    on "VnrWindowChangedMonitor" {
         apply-default-column-width
     }
 }
