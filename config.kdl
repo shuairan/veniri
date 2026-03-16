@@ -21,6 +21,6 @@ rules {
 
         spawn-sh "notify-send 'ghostty float'"
 
-        niri-cmd "move-window-to-floating"
+        niri-cmd "move-window-to-floating" id="{id}"
     }
 }
