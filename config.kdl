@@ -16,7 +16,11 @@ rules {
         //niri-cmd "spawn-sh" command="notify-send Test"
     }
 
-    on "WindowFocusChanged" {
-        spawn-sh "notify-send 'Workspace changed'"
+    on "WindowOpenedOrChanged" {
+        match app-id=r#"^com.mitchellh.ghostty$"# title="float"
+
+        spawn-sh "notify-send 'ghostty float'"
+
+        niri-cmd "move-window-to-floating"
     }
 }

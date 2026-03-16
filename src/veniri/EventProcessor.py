@@ -5,7 +5,8 @@ from reactivex import Subject, operators as ops, Observable
 from datetime import timedelta
 from typing import Optional, Callable, cast, Any
 
-from veniri.config.models import RuleConfig, OutputsConfig
+from veniri.config_loader import OutputsConfig
+from veniri.rules.rule_config import RuleConfig
 from veniri.logger import logger
 from veniri.StateTracker import StateTracker
 from niripy.events import (
@@ -61,6 +62,7 @@ class EventProcessor:
         self.window_state: dict[int, WindowState] = {}
         self._init_state()
 
+        self._setup_state_pipelines()
         self._setup_pipelines()
 
     def _init_state(self):
@@ -167,7 +169,10 @@ class EventProcessor:
         self.events.pipe(
             of_type(rule.event_type),
             *filter_ops
-        ).subscribe(on_next=execute_all, on_error=lambda e: logger.error(f"Rule error: {e}"))
+        ).subscribe(
+            on_next=execute_all,
+            on_error=lambda e: logger.error(f"Rule error: {e}")
+        )
 
 
     def process_niri_event(self, event: NiriEvent):

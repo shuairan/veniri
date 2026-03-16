@@ -1,19 +1,30 @@
 import kdl
+from pydantic import BaseModel, RootModel
 
-from veniri.actions import Action, ApplyDefaultColumnWidthAction, NiriCmd, SpawnSh
-from veniri.config.models import RuleConfig, OutputsConfig, EVENT_NAME_TO_TYPE
-from veniri.filter import WindowMatcher, Filter
+from veniri.rules.actions import Action
+from veniri.rules.filter import Filter
+from veniri.rules.registry import ACTION_REGISTRY, FILTER_REGISTRY
+from veniri.rules.rule_config import RuleConfig, EVENT_NAME_TO_TYPE
 from veniri.veniri_events import AnyEvent
 
-ACTION_REGISTRY: dict[str, type[Action]] = {
-    "apply-default-column-width": ApplyDefaultColumnWidthAction,
-    "niri-cmd": NiriCmd,
-    "spawn-sh": SpawnSh,
-}
 
-FILTER_REGISTRY: dict[str, type[Filter]] = {
-    "match": WindowMatcher
-}
+class OutputConfig(BaseModel):
+    default_column_width: float
+
+
+class OutputsConfig(RootModel[dict[str, OutputConfig]]):
+    def __getitem__(self, output_name: str) -> OutputConfig:
+        return self.root[output_name]
+
+    def get(self, output_name: str) -> OutputConfig | None:
+        return self.root.get(output_name)
+
+    def __iter__(self):
+        return iter(self.root)
+
+    def items(self):
+        return self.root.items()
+
 
 def load_config(path="config.kdl"):
     doc = kdl.parse(open(path).read())
@@ -74,11 +85,10 @@ def parse_actions(rule) -> list[Action]:
 def parse_filters(rule) -> list[Filter]:
     filters = []
     for node in rule.nodes:
-        if filter := FILTER_REGISTRY.get(node.name):
+        if filtered := FILTER_REGISTRY.get(node.name):
             kwargs = {"params": dict(node.props)}
-            filters.append(filter.model_validate(kwargs))
+            filters.append(filtered.model_validate(kwargs))
     return filters
-
 
 
 def resolve_event_type(event_name) -> type[AnyEvent]:

@@ -1,13 +1,16 @@
 import subprocess
 from abc import abstractmethod, ABC
-from typing import Callable, TypeVar
 
 from niripy import Instance
+from niripy.instances import ActionCmd
 from pydantic import BaseModel, computed_field
 
-from veniri.config.models import OutputsConfig
-from veniri.veniri_events import AnyEvent, VeniriEvent, VnrWindowChangedMonitor
+from veniri.veniri_events import AnyEvent, VnrWindowChangedMonitor
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from veniri.config_loader import OutputsConfig
 
 class Action(ABC, BaseModel):
     @computed_field
@@ -23,15 +26,14 @@ class Action(ABC, BaseModel):
         return any(issubclass(event_type, supported) for supported in self.supported_events())
 
     @abstractmethod
-    def execute(self, event: AnyEvent, niri: Instance, config: OutputsConfig) -> None:
+    def execute(self, event: AnyEvent, niri: Instance, config: 'OutputsConfig') -> None:
         pass
-
 
 class ApplyDefaultColumnWidthAction(Action):
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (VnrWindowChangedMonitor,)
 
-    def execute(self, event: AnyEvent, niri) -> None:
+    def execute(self, event: AnyEvent, niri: Instance, config: 'OutputsConfig') -> None:
         assert isinstance(event, VnrWindowChangedMonitor)
         output_name = event.new_output
         output_config = config.get(output_name)
@@ -42,13 +44,13 @@ class ApplyDefaultColumnWidthAction(Action):
 
 
 class NiriCmd(Action):
-    cmd: str
+    cmd: ActionCmd
     params: dict = {}
 
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (AnyEvent,)
 
-    def execute(self, event: AnyEvent, niri) -> None:
+    def execute(self, event: AnyEvent, niri: Instance, config: 'OutputsConfig') -> None:
         niri.action(self.cmd, **self.params)
 
 class SpawnSh(Action):
@@ -58,5 +60,5 @@ class SpawnSh(Action):
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (AnyEvent,)
 
-    def execute(self, event: AnyEvent, niri) -> None:
+    def execute(self, event: AnyEvent, niri: Instance, config: 'OutputsConfig') -> None:
         subprocess.run(["sh", "-c", self.cmd], **self.params)
