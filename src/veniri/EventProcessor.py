@@ -1,10 +1,11 @@
 from dataclasses import dataclass
 
 from niripy import Instance
-from reactivex import Subject, operators as ops
+from reactivex import Subject, operators as ops, Observable
 from datetime import timedelta
-from typing import Optional, Callable, cast
+from typing import Optional, Callable, cast, Any
 
+from veniri.config.models import RuleConfig, OutputsConfig
 from veniri.logger import logger
 from veniri.StateTracker import StateTracker
 from niripy.events import (
@@ -12,7 +13,7 @@ from niripy.events import (
     WorkspaceActivated,
     NiriEvent,
     WindowFocusChanged,
-    WindowLayoutsChanged,
+    WindowLayoutsChanged, WindowsChanged, WindowClosed,
 )
 from veniri.veniri_events import (
     AnyEvent,
@@ -50,8 +51,9 @@ class WindowState:
 
 
 class EventProcessor:
-    def __init__(self, niri: Instance):
+    def __init__(self, niri: Instance, config: OutputsConfig):
         self.niri = niri
+        self.config = config
         self.state = StateTracker()
         self.events: Subject = Subject()
 
@@ -71,7 +73,16 @@ class EventProcessor:
         if self.state.active_window is not None:
             self.state.update_window_output(self.state.active_window.id, output)
 
-    def _setup_pipelines(self):
+    def _setup_state_pipelines(self):
+        # Pipeline Windows*: update state
+        self.events.pipe(
+            of_type(WindowsChanged, WindowOpenedOrChanged, WindowClosed),
+            ops.map(lambda e: self.state.update_windows(e))
+        ).subscribe(
+            on_next=lambda window_ids: logger.info(f"State updated for windows: {window_ids}"),
+            on_error=lambda e: logger.error(f"Error: {e}"),
+        )
+
         # Pipeline: Workspace activated -> active window tracking
         self.events.pipe(
             of_type(WindowFocusChanged),
@@ -90,6 +101,7 @@ class EventProcessor:
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
+    def _setup_pipelines(self):
         # Pipeline: window events -> output changed detection
         self.events.pipe(
             of_type(WindowOpenedOrChanged),
@@ -123,6 +135,7 @@ class EventProcessor:
             on_next=lambda e: logger.info(f"{e.__class__.__name__} = {e.window.id} in {e.output}"),
         )
 
+        # Burst detection test
         self.events.pipe(
             of_type(WindowOpenedOrChanged),
             ops.buffer_with_time(timespan=timedelta(seconds=1)),
@@ -141,10 +154,21 @@ class EventProcessor:
         #    on_error=lambda e: logger.error(f"Error: {e}")
         # )
 
-    def register_rule(self, event: type[AnyEvent], callback: Callable[[AnyEvent], None]) -> None:
+    def register_rule(self, rule: RuleConfig) -> None:
+        filter_ops: list[Callable[[Observable[Any]], Observable[Any]]] = [
+            ops.filter(lambda e, f=f: f.predicate(e, self.state))
+            for f in rule.filters
+        ]
+
+        def execute_all(event: AnyEvent) -> None:
+            for action in rule.actions:
+                action.execute(event, self.niri, self.config)
+
         self.events.pipe(
-            of_type(event),
-        ).subscribe(on_next=callback, on_error=lambda e: logger.error(f"Rule error: {e}"))
+            of_type(rule.event_type),
+            *filter_ops
+        ).subscribe(on_next=execute_all, on_error=lambda e: logger.error(f"Rule error: {e}"))
+
 
     def process_niri_event(self, event: NiriEvent):
         """Process NiriEvents"""

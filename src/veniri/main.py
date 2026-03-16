@@ -34,9 +34,6 @@ def main():
         logger.info(f"Created default config: {args.config}")
         exit(0)
 
-    niripy = Instance()
-    processor = EventProcessor(niripy)
-
     try:
         config, rules = load_config(args.config)
     except FileNotFoundError:
@@ -46,9 +43,12 @@ def main():
         logger.error(f"Failed to load config: {e}")
         exit(1)
 
+    niripy = Instance()
+    processor = EventProcessor(niripy, config)
+
     for rule in rules:
         for action in rule.actions:
-            processor.register_rule(rule.event_type, action.bind(niripy, config))
+            processor.register_rule(rule)
 
     try:
         for event in niripy.subscribe():

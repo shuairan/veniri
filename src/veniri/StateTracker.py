@@ -1,5 +1,8 @@
 from dataclasses import dataclass
+from typing import cast
 
+from veniri.logger import logger
+from niripy.events import WindowsChanged, WindowOpenedOrChanged, WindowClosed
 from niripy.models import Window, Output
 
 
@@ -15,6 +18,7 @@ class StateTracker:
         self.active_output: Output | None = None
         self.outputs: list[Output] = []
         self._window_states: dict[int, WindowState] = {}
+        self.windows = list[Window]
 
     # --- Window States ---
     def get_window_state(self, window_id: int) -> WindowState:
@@ -30,3 +34,27 @@ class StateTracker:
 
     def remove_window(self, window_id: int):
         self._window_states.pop(window_id, None)
+
+    def update_windows(self, e: WindowsChanged | WindowOpenedOrChanged | WindowClosed):
+        event_type = type(e)
+        ids = []
+        if event_type == WindowsChanged:
+            event = cast(WindowsChanged, e)
+            self.windows = {win.id: win for win in event.windows}
+            ids.extend(win.id for win in event.windows)
+        elif event_type == WindowOpenedOrChanged:
+            event = cast(WindowOpenedOrChanged, e)
+            window = event.window
+            self.windows[window.id] = window
+            ids.append(window.id)
+        elif event_type == WindowClosed:
+            event = cast(WindowClosed, e)
+            self.windows.pop(event.id, None)
+            ids.append(event.id)
+        else:
+            logger.error("Unknown event type")
+
+        return ids
+
+    def get_window(self, window_id):
+        return self.windows[window_id]

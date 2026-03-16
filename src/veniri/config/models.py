@@ -1,6 +1,7 @@
 from niripy.events import NiriEvent
 from pydantic import BaseModel, RootModel
 
+from veniri.filter import Filter
 from veniri.veniri_events import VeniriEvent
 from veniri.actions import Action
 
@@ -11,6 +12,7 @@ EVENT_NAME_TO_TYPE = {cls.__name__: cls for cls in NiriEvent.__subclasses__() + 
 class RuleConfig(BaseModel):
     event_type: type[NiriEvent | VeniriEvent]
     actions: list[Action]
+    filters: list[Filter]
 
 
 class OutputConfig(BaseModel):
