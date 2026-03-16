@@ -1,12 +1,13 @@
 import kdl
 
-from veniri.actions import Action, ApplyDefaultColumnWidthAction, NiriCmd
+from veniri.actions import Action, ApplyDefaultColumnWidthAction, NiriCmd, SpawnSh
 from veniri.config.models import RuleConfig, OutputsConfig, EVENT_NAME_TO_TYPE
 from veniri.veniri_events import AnyEvent
 
 ACTION_REGISTRY: dict[str, type[Action]] = {
     "apply-default-column-width": ApplyDefaultColumnWidthAction,
     "niri-cmd": NiriCmd,
+    "spawn-sh": SpawnSh,
 }
 
 

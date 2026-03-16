@@ -1,3 +1,4 @@
+import subprocess
 from abc import abstractmethod, ABC
 from typing import Callable, TypeVar
 
@@ -49,10 +50,24 @@ class NiriCmd(Action):
     params: dict = {}
 
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
-        return (NiriEvent, VeniriEvent)
+        return (AnyEvent,)
 
     def bind(self, niri, config) -> Callable[[AnyEvent], None]:
         def execute(event: AnyEvent) -> None:
             niri.action(self.cmd, **self.params)
+
+        return execute
+
+
+class SpawnSh(Action):
+    cmd: str
+    params: dict = {}
+
+    def supported_events(self) -> tuple[type[AnyEvent], ...]:
+        return (AnyEvent,)
+
+    def bind(self, niri, config) -> Callable[[AnyEvent], None]:
+        def execute(event: AnyEvent) -> None:
+            subprocess.run(["sh", "-c", self.cmd], **self.params)
 
         return execute
