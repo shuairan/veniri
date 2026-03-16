@@ -1,5 +1,3 @@
-import re
-
 from niripy.events import NiriEvent
 from pydantic import BaseModel, RootModel
 
