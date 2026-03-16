@@ -4,7 +4,7 @@ from typing import Callable, TypeVar
 from niripy.events import NiriEvent
 from pydantic import BaseModel, computed_field
 
-from veniri.vvn_events import AnyEvent, veniriEvent, VvnWindowChangedMonitor
+from veniri.veniri_events import AnyEvent, VeniriEvent, VnrWindowChangedMonitor
 
 T = TypeVar("T", bound=AnyEvent)
 
@@ -29,11 +29,11 @@ class Action(ABC, BaseModel):
 
 class ApplyDefaultColumnWidthAction(Action):
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
-        return (VvnWindowChangedMonitor,)
+        return (VnrWindowChangedMonitor,)
 
     def bind(self, niri, config) -> Callable[[AnyEvent], None]:
         def execute(event: AnyEvent) -> None:
-            assert isinstance(event, VvnWindowChangedMonitor)
+            assert isinstance(event, VnrWindowChangedMonitor)
             output_name = event.new_output
             output_config = config.get(output_name)
             if output_config is None:
@@ -49,7 +49,7 @@ class NiriCmd(Action):
     params: dict = {}
 
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
-        return (NiriEvent, veniriEvent)
+        return (NiriEvent, VeniriEvent)
 
     def bind(self, niri, config) -> Callable[[AnyEvent], None]:
         def execute(event: AnyEvent) -> None:

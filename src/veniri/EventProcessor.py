@@ -14,11 +14,11 @@ from niripy.events import (
     WindowFocusChanged,
     WindowLayoutsChanged,
 )
-from veniri.vvn_events import (
+from veniri.veniri_events import (
     AnyEvent,
-    VvnWindowChangedMonitor,
-    VvnWindowFullscreenOpened,
-    VvnWindowFullscreenClosed,
+    VnrWindowChangedMonitor,
+    VnrWindowFullscreenOpened,
+    VnrWindowFullscreenClosed,
 )
 
 
@@ -113,12 +113,12 @@ class EventProcessor:
 
         # Print infos
         self.events.pipe(
-            ops.filter(lambda e: isinstance(e, VvnWindowChangedMonitor)),
+            ops.filter(lambda e: isinstance(e, VnrWindowChangedMonitor)),
         ).subscribe(
             on_next=lambda e: logger.info(f"Output switched from {e.old_output} to {e.new_output}"),
         )
         self.events.pipe(
-            ops.filter(lambda e: isinstance(e, VvnWindowFullscreenOpened) | isinstance(e, VvnWindowFullscreenClosed)),
+            ops.filter(lambda e: isinstance(e, VnrWindowFullscreenOpened) | isinstance(e, VnrWindowFullscreenClosed)),
         ).subscribe(
             on_next=lambda e: logger.info(f"{e.__class__.__name__} = {e.window.id} in {e.output}"),
         )
@@ -176,7 +176,7 @@ class EventProcessor:
 
         return "unknown"
 
-    def _detect_monitor_switch(self, event: WindowOpenedOrChanged) -> Optional[VvnWindowChangedMonitor]:
+    def _detect_monitor_switch(self, event: WindowOpenedOrChanged) -> Optional[VnrWindowChangedMonitor]:
         """Detect if window has changed output"""
         window_id = event.window.id
         current_output = self.niri.get_focused_output().name
@@ -185,12 +185,12 @@ class EventProcessor:
         self.state.update_window_output(window_id, current_output)
 
         if old_output and old_output != current_output:
-            return VvnWindowChangedMonitor(window_id=window_id, old_output=old_output, new_output=current_output)
+            return VnrWindowChangedMonitor(window_id=window_id, old_output=old_output, new_output=current_output)
         return None
 
     def _detect_fullscreen_switch(
         self, event: WindowLayoutsChanged
-    ) -> Optional[VvnWindowFullscreenOpened | VvnWindowFullscreenClosed]:
+    ) -> Optional[VnrWindowFullscreenOpened | VnrWindowFullscreenClosed]:
         """Detect if window has switched to fullscreen (or left fullscreen)"""
         active_window = self.state.active_window
         active_output = self.state.active_output
@@ -201,8 +201,8 @@ class EventProcessor:
         if layout:
             if layout.window_size == output_size:
                 self.state.update_window_fullscreen(active_window.id, True)
-                return VvnWindowFullscreenOpened(window=active_window, output=active_output.name)
+                return VnrWindowFullscreenOpened(window=active_window, output=active_output.name)
             elif self.state.get_window_state(active_window.id).is_fullscreen:
                 self.state.update_window_fullscreen(active_window.id, False)
-                return VvnWindowFullscreenClosed(window=active_window, output=active_output.name)
+                return VnrWindowFullscreenClosed(window=active_window, output=active_output.name)
         return None
