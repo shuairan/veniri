@@ -187,6 +187,14 @@ class EventProcessor:
             on_error=lambda e: logger.error(f"Sequence rule error: {e}")
         )
 
+    def process_niri_event(self, event: NiriEvent):
+        """Process NiriEvents"""
+        try:
+            logger.debug(f"Event: {event.name}")
+            self.events.on_next(event)
+        except Exception as e:
+            logger.error(f"Error processing event: {e}")
+
     def _make_matcher(self, steps: list[SequenceStep], within: float):
         def _match(buf: list) -> bool:
             events = [e.value for e in buf]
@@ -203,14 +211,6 @@ class EventProcessor:
             return True
 
         return _match
-
-    def process_niri_event(self, event: NiriEvent):
-        """Process NiriEvents"""
-        try:
-            logger.debug(f"Event: {event.name}")
-            self.events.on_next(event)
-        except Exception as e:
-            logger.error(f"Error processing event: {e}")
 
     def _track_active_window(self, event: WindowFocusChanged):
         """Track active window and safe to state"""

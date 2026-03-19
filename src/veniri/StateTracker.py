@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from typing import cast
 
 from veniri.logger import logger
-from niripy.events import WindowsChanged, WindowOpenedOrChanged, WindowClosed
+from niripy.events import WindowsChanged, WindowOpenedOrChanged, WindowClosed, WindowFocusChanged, WorkspaceActivated
 from niripy.models import Window, Output
 
 
