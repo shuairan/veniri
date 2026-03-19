@@ -1,0 +1,49 @@
+// example rules:
+rules {
+    on "VnrWindowChangedMonitor" {
+        apply-default-column-width
+    }
+
+    on "WorkspaceActivated" {
+        //niri-cmd "spawn-sh" command="notify-send Test"
+    }
+
+
+    on "WindowOpenedOrChanged" {
+        match app-id=r#"^com.mitchellh.ghostty$"# title="float"
+        spawn-sh "notify-send 'ghostty float'"
+        niri-cmd "move-window-to-floating" id="{id}"
+    }
+
+    // sequences are multi event matchers, when all
+    sequence within=0.1 {
+        on "WindowOpenedOrChanged" { match app_id="firefox"; }
+        on "WindowOpenedOrChanged" { match title=r"^.*:\s\(Bitwarden\s.*\)\s*-\s*.*—\s*Mozilla Firefox$$"; }
+        niri-cmd "move-window-to-floating" id="{id}"
+        niri-cmd "set-window-height" id="{id}" change="{'SetFixed': 600}"
+        niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
+    }
+
+    sequence within=0.1 {
+        on "WindowOpenedOrChanged" {
+            match app_id="firefox";
+            spawn-sh "notify-send 'firefox matched!'"
+        }
+        on "WindowOpenedOrChanged" {
+            match title=r"^.*:\s\(Bitwarden\s.*\)\s*-\s*.*—\s*Mozilla Firefox$$";
+            spawn-sh "notify-send 'bitwarden detected!'"
+        }
+        niri-cmd "move-window-to-floating" id="{id}"
+}
+
+// output settings for 'apply-default-column-width' action
+// maybe this will be read from niri-config in the future!
+outputs {
+    output "DP-1" {
+        default-column-width { proportion 0.5; }
+    }
+    output "DP-2" {
+        default-column-width { proportion 1.0; }
+    }
+}
+
