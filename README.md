@@ -21,66 +21,40 @@ Mainly it's a rule-based automation daemon for the [niri](https://github.com/nir
   * `VnrWindowFullscreenClosed`: window closed fullscreen
 
 ### Actions
-* `apply-default-column-width`: apply default column width to a window (from outputs config)
-* `niri-cmd`: fire a niri command via ipc
+* `apply-default-column-width`: apply default column width to a window (from _outputs_ config)
+* `niri-cmd`: fire a [niri::Action](https://docs.rs/niri-ipc/latest/niri_ipc/enum.Action.html) via ipc
+  * parameters are available (but currently not documented/validated, see ipc docs)
 * `spawn-sh`: spawn a shell command
 
 ### Filters
 * `match` simple match for an event property, see for possible parameters (depends on event type)
+  * possible field names for matching can be found in [niri::Event](https://docs.rs/niri-ipc/latest/niri_ipc/enum.Event.html)
 
 ## Configuration
-veniri is configured via a `config.kdl` file:
-
-```kdl
-outputs {
-    output "DP-1" {
-        default-column-width {
-            proportion 1
-        }
-    }
-
-    output "DP-2" {
-        default-column-width {
-            proportion 0.5
-        }
-    }
-}
-
-rules {
-    on "VnrWindowChangedMonitor" {
-        apply-default-column-width
-    }
-  
-    sequence within=0.1 {
-        on "WindowOpenedOrChanged" { match app_id="firefox"; }
-        on "WindowOpenedOrChanged" { match title=r"^.*:\s\(Bitwarden\s.*\)\s*-\s*.*—\s*Mozilla Firefox$$"; }
-        niri-cmd "move-window-to-floating" id="{id}"
-        niri-cmd "set-window-height" id="{id}" change="{'SetFixed': 600}"
-        niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
-    }
-}
-```
+veniri is configured via a [config.kdl](docs/config.kdl) file. 
+_(There may be breaking changes in the future until reaching a stable release)_
 
 ## Requirements
-* niri compositor
+* niri >=25.11
 * Python 3.12+
 
 ## Roadmap
 
-* Tests
-* CLI/Service and startup improvements
-* Features
-  * Column state restore for fullscreen
-  * Match filters for conditions
-  * Multi-event matcher / complex window-rules
-* Actions
-  * spawn-sh
-* CLI tool
+* more tests!
+* improvements
+  * config validation
+  * logging
+* features
+  * Column state restore for leaving fullscreen
+* cli tool
   * filtered event-stream output for window-id(s)
-  * event-stream history
+  * event-stream history with timestamps
 
 ## Technologies
 * niri ipc
-* python: RxPY, niripy, kdl-py, pydantic
+* [RxPY](RxPY)
+* [niripy](https://kjmcnamara1.github.io/niripy/)
+* [kdl-py](https://github.com/tabatkins/kdlpy/)
+* [pydantic](https://docs.pydantic.dev/latest/)
 
 
