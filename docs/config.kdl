@@ -1,21 +1,24 @@
 // example rules:
 rules {
+    // veniri specfic event: window switched output
     on "VnrWindowChangedMonitor" {
+        // veniri specific action: set column width to default (from outputs config, see below)
         apply-default-column-width
     }
 
+    // example niri event
     on "WorkspaceActivated" {
-        //niri-cmd "spawn-sh" command="notify-send Test"
+        niri-cmd "spawn-sh" command="notify-send Workspace activated!"
     }
 
-
+    // this is the scope of niris window-rules
     on "WindowOpenedOrChanged" {
         match app-id=r#"^com.mitchellh.ghostty$"# title="float"
         spawn-sh "notify-send 'ghostty float'"
         niri-cmd "move-window-to-floating" id="{id}"
     }
 
-    // sequences are multi event matchers, when all
+    // sequences are multi event matchers, actions fire when all rules matched within the timeframe
     sequence within=0.1 {
         on "WindowOpenedOrChanged" { match app_id="firefox"; }
         on "WindowOpenedOrChanged" { match title=r"^.*:\s\(Bitwarden\s.*\)\s*-\s*.*—\s*Mozilla Firefox$$"; }
@@ -24,7 +27,9 @@ rules {
         niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
     }
 
-    sequence within=0.1 {
+    // it's also possible to fire actions for sequence steps, which will be directly executed for seach matching step
+    // (idea is to implement a "save-param" feature, which collects infos from the steps and provides them for final actions)
+    sequence within=10 {
         on "WindowOpenedOrChanged" {
             match app_id="firefox";
             spawn-sh "notify-send 'firefox matched!'"
@@ -34,10 +39,11 @@ rules {
             spawn-sh "notify-send 'bitwarden detected!'"
         }
         niri-cmd "move-window-to-floating" id="{id}"
+    }
 }
 
 // output settings for 'apply-default-column-width' action
-// maybe this will be read from niri-config in the future!
+// maybe this will be read directly from niri-config in the future...?
 outputs {
     output "DP-1" {
         default-column-width { proportion 0.5; }
@@ -46,4 +52,3 @@ outputs {
         default-column-width { proportion 1.0; }
     }
 }
-
