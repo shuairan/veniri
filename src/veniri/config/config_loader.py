@@ -1,46 +1,36 @@
-from typing import Callable, Any
-
 import kdl
 
 from veniri.config.output_config import OutputsConfig
 from veniri.rules.actions import Action
 from veniri.rules.filter import Filter
 from veniri.rules.registry import ACTION_REGISTRY, FILTER_REGISTRY
-from veniri.config.rule_config import RuleConfig, EVENT_NAME_TO_TYPE
+from veniri.config.rule_config import RuleConfig, EVENT_NAME_TO_TYPE, SequenceRuleConfig, SequenceStep
 from veniri.veniri_events import AnyEvent
-
-CONFIG_INJECTION_MAP: dict[type, Callable[["ConfigLoader"], Any]] = {
-    OutputsConfig: lambda self: self.outputs_config,
-}
 
 class ConfigLoader:
     def __init__(self, path="config.kdl"):
         self.doc = kdl.parse(open(path).read())
-
         self.outputs_config = self._parse_outputs_config()
         self.rules_config = self._parse_rules_config()
+        self.sequence_rules_config = self._parse_sequence_rules()
 
-        #return outputs_config, parse_rules_config(doc, outputs_config)
-
-
-    def _parse_outputs_config(self) -> OutputsConfig:
+    def _parse_outputs_config(self) -> OutputsConfig | None:
         result = {}
 
         outputs_node = self.doc.get("outputs")
-        assert outputs_node is not None, "Missing 'outputs' node in config"
+        if outputs_node is not None:
+            for output in outputs_node.getAll("output"):
+                name = output.args[0]
+                width_node = output.get("default-column-width")
+                assert width_node is not None, f"Missing 'default-column-width' for '{name}'"
+                proportion_node = width_node.get("proportion")
+                assert proportion_node is not None, f"Missing 'proportion' for '{name}'"
+                result[name] = proportion_node.args[0]
 
-        for output in outputs_node.getAll("output"):
-            name = output.args[0]
-            width_node = output.get("default-column-width")
-            assert width_node is not None, f"Missing 'default-column-width' for '{name}'"
-            proportion_node = width_node.get("proportion")
-            assert proportion_node is not None, f"Missing 'proportion' for '{name}'"
-            result[name] = proportion_node.args[0]
-
-        return OutputsConfig.model_validate(
-            {name: {"default_column_width": proportion} for name, proportion in result.items()}
-        )
-
+            return OutputsConfig.model_validate(
+                {name: {"default_column_width": proportion} for name, proportion in result.items()}
+            )
+        return None
 
     def _parse_rules_config(self) -> list[RuleConfig]:
         rules = []
@@ -56,19 +46,42 @@ class ConfigLoader:
             rules.append(RuleConfig(event_type=event_type, actions=actions, filters=filters))
         return rules
 
+    def _parse_sequence_rules(self) -> list[SequenceRuleConfig]:
+        rules = []
+        rules_node = self.doc.get("rules")
+        assert rules_node is not None
+
+        for node in rules_node.getAll("sequence"):
+            within = float(node.props.get("within", 1.0))
+            steps = []
+            actions = []
+
+            for child in node.nodes:
+                if child.name == "on":
+                    event_type = self._resolve_event_type(child.args[0])
+                    actions = self._parse_actions(child)
+                    filters = self._parse_filters(child)
+                    steps.append(SequenceStep(event_type=event_type, filters=filters, actions=actions))
+                elif child.name in ACTION_REGISTRY:
+                    actions.append(self._parse_single_action(child))
+
+            rules.append(SequenceRuleConfig(steps=steps, within_seconds=within, actions=actions))
+        return rules
+
+    def _parse_single_action(self, node) -> Action:
+        action_cls = ACTION_REGISTRY[node.name]
+        kwargs = {"params": dict(node.props)}
+        if node.args:
+            kwargs["cmd"] = node.args[0]
+        kwargs |= {k: getattr(self, k) for k in action_cls.model_fields.keys() if hasattr(self, k)}
+        return action_cls.model_validate(kwargs)
 
     def _parse_actions(self, rule) -> list[Action]:
-        actions = []
-        for node in rule.nodes:
-            if action_cls := ACTION_REGISTRY.get(node.name):
-                kwargs = {"params": dict(node.props)}
-                if node.args:
-                    kwargs["cmd"] = node.args[0]
-                kwargs |= {k: getattr(self, k) for k in action_cls.model_fields.keys() if hasattr(self, k)}
-                actions.append(action_cls.model_validate(kwargs))
-                actions.append(action_cls.model_validate(kwargs))
-        return actions
-
+        return [
+            self._parse_single_action(node)
+            for node in rule.nodes
+            if node.name in ACTION_REGISTRY
+        ]
 
     def _parse_filters(self, rule) -> list[Filter]:
         filters = []

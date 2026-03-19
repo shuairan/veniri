@@ -1,7 +1,6 @@
+import json
 import subprocess
-from abc import ABC, abstractmethod
 
-import kdl
 from niripy import Instance
 from niripy.events import NiriEvent
 from niripy.instances import ActionCmd
@@ -47,7 +46,9 @@ class NiriCmd(Action):
     def resolve_params(event: BaseModel, params: dict[str, str]) -> dict[str, Any]:
         resolved = {}
         for key, template in params.items():
-            if template.startswith("{") and template.endswith("}"):
+            if key == "change":
+                resolved[key] = json.loads(template.replace("'", '"'))
+            elif template.startswith("{") and template.endswith("}"):
                 attr = template[1:-1].replace("-", "_")
                 resolved[key] = NiriCmd._get_attr(event, attr)
             else:
@@ -62,7 +63,7 @@ class NiriCmd(Action):
             nested = getattr(event, field_name)
             if isinstance(nested, BaseModel) and hasattr(nested, attr):
                 return getattr(nested, attr)
-        raise AttributeError(f"'{attr}' nicht in Event '{type(event).__name__}' gefunden")
+        raise AttributeError(f"'{attr}' not fount in event '{type(event).__name__}'")
 
 
 class SpawnSh(Action):

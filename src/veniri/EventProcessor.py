@@ -5,7 +5,7 @@ from reactivex import Subject, operators as ops, Observable
 from datetime import timedelta
 from typing import Optional, Callable, cast, Any
 
-from veniri.config.rule_config import RuleConfig
+from veniri.config.rule_config import RuleConfig, SequenceRuleConfig, SequenceStep
 from veniri.logger import logger
 from veniri.StateTracker import StateTracker
 from niripy.events import (
@@ -119,7 +119,8 @@ class EventProcessor:
             of_type(WindowLayoutsChanged),
             ops.debounce(
                 0.1
-            ),  # debounce, WindowLayoutsChanged will be triggered multiple times for fullscreen window switch to other monitor
+            ),
+            # debounce, WindowLayoutsChanged will be triggered multiple times for fullscreen window switch to other monitor
             ops.map(lambda e: self._detect_fullscreen_switch(cast(WindowLayoutsChanged, e))),
             ops.filter(lambda e: e is not None),
         ).subscribe(
@@ -171,6 +172,38 @@ class EventProcessor:
             on_next=execute_all, on_error=lambda e: logger.error(f"Rule error: {e}")
         )
 
+    def register_sequence_rule(self, rule: SequenceRuleConfig):
+        def execute_all(buf):
+            for a in rule.actions:
+                a.execute(buf[-1].value, self.niri)
+
+        self.events.pipe(
+            of_type(rule.steps[0].event_type),
+            ops.timestamp(),
+            ops.buffer_with_count(count=len(rule.steps), skip=1),
+            ops.filter(self._make_matcher(rule.steps, rule.within_seconds)),
+        ).subscribe(
+            on_next=execute_all,
+            on_error=lambda e: logger.error(f"Sequence rule error: {e}")
+        )
+
+    def _make_matcher(self, steps: list[SequenceStep], within: float):
+        def _match(buf: list) -> bool:
+            events = [e.value for e in buf]
+            elapsed = (buf[-1].timestamp - buf[0].timestamp).total_seconds()
+            if elapsed > within:
+                return False
+            for e, step in zip(events, steps):
+                if not isinstance(e, step.event_type):
+                    return False
+                if not all(f.predicate(e, self.state) for f in step.filters):
+                    return False
+                for action in step.actions:
+                    action.execute(e, self.niri)
+            return True
+
+        return _match
+
     def process_niri_event(self, event: NiriEvent):
         """Process NiriEvents"""
         try:
@@ -214,7 +247,7 @@ class EventProcessor:
         return None
 
     def _detect_fullscreen_switch(
-        self, event: WindowLayoutsChanged
+            self, event: WindowLayoutsChanged
     ) -> Optional[VnrWindowFullscreenOpened | VnrWindowFullscreenClosed]:
         """Detect if window has switched to fullscreen (or left fullscreen)"""
         active_window = self.state.active_window

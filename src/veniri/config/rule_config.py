@@ -2,7 +2,7 @@ from niripy.events import NiriEvent
 from pydantic import BaseModel, model_validator
 
 from veniri.rules.filter import Filter
-from veniri.veniri_events import VeniriEvent
+from veniri.veniri_events import VeniriEvent, AnyEvent
 from veniri.rules.actions import Action
 
 
@@ -32,3 +32,13 @@ class RuleConfig(BaseModel):
                     f"'{self.event_type.__name__}'. Supported: {supported}"
                 )
         return self
+
+class SequenceStep(BaseModel):
+    event_type: type[AnyEvent]
+    filters: list[Filter]
+    actions: list[Action]
+
+class SequenceRuleConfig(BaseModel):
+    steps: list[SequenceStep]
+    within_seconds: float
+    actions: list[Action]

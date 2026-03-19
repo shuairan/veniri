@@ -49,6 +49,9 @@ def main():
     for rule in config.rules_config:
         processor.register_rule(rule)
 
+    for sequence_rule in config.sequence_rules_config:
+        processor.register_sequence_rule(sequence_rule)
+
     try:
         for event in niripy.subscribe():
             processor.process_niri_event(event)
