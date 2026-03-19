@@ -1,7 +1,7 @@
 import argparse
 import os
 from veniri.EventProcessor import EventProcessor
-from veniri.config.config_loader import load_config
+from veniri.config.config_loader import ConfigLoader
 from veniri.logger import logger
 from niripy import Instance
 
@@ -35,7 +35,7 @@ def main():
         exit(0)
 
     try:
-        config, rules = load_config(args.config)
+       config = ConfigLoader(args.config)
     except FileNotFoundError:
         logger.error(f"Config file not found: {args.config}")
         exit(1)
@@ -44,11 +44,10 @@ def main():
         exit(1)
 
     niripy = Instance()
-    processor = EventProcessor(niripy, config)
+    processor = EventProcessor(niripy)
 
-    for rule in rules:
-        for action in rule.actions:
-            processor.register_rule(rule)
+    for rule in config.rules_config:
+        processor.register_rule(rule)
 
     try:
         for event in niripy.subscribe():

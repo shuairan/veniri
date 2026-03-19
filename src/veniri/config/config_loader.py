@@ -1,3 +1,5 @@
+from typing import Callable, Any
+
 import kdl
 
 from veniri.config.output_config import OutputsConfig
@@ -7,67 +9,78 @@ from veniri.rules.registry import ACTION_REGISTRY, FILTER_REGISTRY
 from veniri.config.rule_config import RuleConfig, EVENT_NAME_TO_TYPE
 from veniri.veniri_events import AnyEvent
 
+CONFIG_INJECTION_MAP: dict[type, Callable[["ConfigLoader"], Any]] = {
+    OutputsConfig: lambda self: self.outputs_config,
+}
 
-def load_config(path="config.kdl"):
-    doc = kdl.parse(open(path).read())
-    return parse_outputs_config(doc), parse_rules_config(doc)
+class ConfigLoader:
+    def __init__(self, path="config.kdl"):
+        self.doc = kdl.parse(open(path).read())
 
+        self.outputs_config = self._parse_outputs_config()
+        self.rules_config = self._parse_rules_config()
 
-def parse_outputs_config(doc: kdl.Document) -> OutputsConfig:
-    result = {}
-
-    outputs_node = doc.get("outputs")
-    assert outputs_node is not None, "Missing 'outputs' node in config"
-
-    for output in outputs_node.getAll("output"):
-        name = output.args[0]
-        width_node = output.get("default-column-width")
-        assert width_node is not None, f"Missing 'default-column-width' for '{name}'"
-        proportion_node = width_node.get("proportion")
-        assert proportion_node is not None, f"Missing 'proportion' for '{name}'"
-        result[name] = proportion_node.args[0]
-
-    return OutputsConfig.model_validate(
-        {name: {"default_column_width": proportion} for name, proportion in result.items()}
-    )
+        #return outputs_config, parse_rules_config(doc, outputs_config)
 
 
-def parse_rules_config(doc: kdl.Document) -> list[RuleConfig]:
-    rules = []
+    def _parse_outputs_config(self) -> OutputsConfig:
+        result = {}
 
-    rules_node = doc.get("rules")
-    assert rules_node is not None, "Missing 'rules' node in config"
+        outputs_node = self.doc.get("outputs")
+        assert outputs_node is not None, "Missing 'outputs' node in config"
 
-    for rule in rules_node.getAll("on"):
-        event_name = rule.args[0]
-        event_type = resolve_event_type(event_name)
-        actions = parse_actions(rule)
-        filters = parse_filters(rule)
-        rules.append(RuleConfig(event_type=event_type, actions=actions, filters=filters))
-    return rules
+        for output in outputs_node.getAll("output"):
+            name = output.args[0]
+            width_node = output.get("default-column-width")
+            assert width_node is not None, f"Missing 'default-column-width' for '{name}'"
+            proportion_node = width_node.get("proportion")
+            assert proportion_node is not None, f"Missing 'proportion' for '{name}'"
+            result[name] = proportion_node.args[0]
 
-
-def parse_actions(rule) -> list[Action]:
-    actions = []
-    for node in rule.nodes:
-        if action := ACTION_REGISTRY.get(node.name):
-            kwargs = {"params": dict(node.props)}
-            if node.args:
-                kwargs["cmd"] = node.args[0]
-            actions.append(action.model_validate(kwargs))
-    return actions
-
-def parse_filters(rule) -> list[Filter]:
-    filters = []
-    for node in rule.nodes:
-        if filtered := FILTER_REGISTRY.get(node.name):
-            kwargs = {"params": dict(node.props)}
-            filters.append(filtered.model_validate(kwargs))
-    return filters
+        return OutputsConfig.model_validate(
+            {name: {"default_column_width": proportion} for name, proportion in result.items()}
+        )
 
 
-def resolve_event_type(event_name) -> type[AnyEvent]:
-    event_type = EVENT_NAME_TO_TYPE.get(event_name)
-    if event_type is None:
-        raise ValueError(f"Unknown event '{event_name}', known: {list(EVENT_NAME_TO_TYPE.keys())}")
-    return event_type
+    def _parse_rules_config(self) -> list[RuleConfig]:
+        rules = []
+
+        rules_node = self.doc.get("rules")
+        assert rules_node is not None, "Missing 'rules' node in config"
+
+        for rule in rules_node.getAll("on"):
+            event_name = rule.args[0]
+            event_type = self._resolve_event_type(event_name)
+            actions = self._parse_actions(rule)
+            filters = self._parse_filters(rule)
+            rules.append(RuleConfig(event_type=event_type, actions=actions, filters=filters))
+        return rules
+
+
+    def _parse_actions(self, rule) -> list[Action]:
+        actions = []
+        for node in rule.nodes:
+            if action_cls := ACTION_REGISTRY.get(node.name):
+                kwargs = {"params": dict(node.props)}
+                if node.args:
+                    kwargs["cmd"] = node.args[0]
+                kwargs |= {k: getattr(self, k) for k in action_cls.model_fields.keys() if hasattr(self, k)}
+                actions.append(action_cls.model_validate(kwargs))
+                actions.append(action_cls.model_validate(kwargs))
+        return actions
+
+
+    def _parse_filters(self, rule) -> list[Filter]:
+        filters = []
+        for node in rule.nodes:
+            if filtered := FILTER_REGISTRY.get(node.name):
+                kwargs = {"params": dict(node.props)}
+                filters.append(filtered.model_validate(kwargs))
+        return filters
+
+
+    def _resolve_event_type(self, event_name) -> type[AnyEvent]:
+        event_type = EVENT_NAME_TO_TYPE.get(event_name)
+        if event_type is None:
+            raise ValueError(f"Unknown event '{event_name}', known: {list(EVENT_NAME_TO_TYPE.keys())}")
+        return event_type

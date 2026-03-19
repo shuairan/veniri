@@ -4,8 +4,8 @@ from niripy import Instance
 from pydantic import BaseModel, computed_field
 
 from veniri.StateTracker import StateTracker
-from veniri.config.config_loader import OutputsConfig
 from veniri.veniri_events import AnyEvent
+
 
 class EventSupportMixin(ABC, BaseModel):
     @computed_field
@@ -23,8 +23,9 @@ class EventSupportMixin(ABC, BaseModel):
 
 class Action(EventSupportMixin, ABC):
     @abstractmethod
-    def execute(self, event: AnyEvent, niri: Instance, config: OutputsConfig) -> None:
+    def execute(self, event: AnyEvent, niri: Instance) -> None:
         pass
+
 
 class Filter(EventSupportMixin, ABC):
     @abstractmethod

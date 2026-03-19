@@ -1,5 +1,7 @@
 import subprocess
+from abc import ABC, abstractmethod
 
+import kdl
 from niripy import Instance
 from niripy.events import NiriEvent
 from niripy.instances import ActionCmd
@@ -13,13 +15,17 @@ from typing import Any
 
 
 class ApplyDefaultColumnWidthAction(Action):
+    outputs_config: OutputsConfig | None = None
+
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (VnrWindowChangedMonitor,)
 
-    def execute(self, event: AnyEvent, niri: Instance, config: OutputsConfig) -> None:
+    def execute(self, event: AnyEvent, niri: Instance) -> None:
         assert isinstance(event, VnrWindowChangedMonitor)
+        if self.outputs_config is None:
+            return
         output_name = event.new_output
-        output_config = config.get(output_name)
+        output_config = self.outputs_config.get(output_name)
         if output_config is None:
             return
         size_change = {"SetProportion": output_config.default_column_width * 100}
@@ -33,7 +39,7 @@ class NiriCmd(Action):
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (NiriEvent, VeniriEvent)
 
-    def execute(self, event: AnyEvent, niri: Instance, config: OutputsConfig) -> None:
+    def execute(self, event: AnyEvent, niri: Instance) -> None:
         params = NiriCmd.resolve_params(event, self.params)
         niri.action(self.cmd, **params)
 
@@ -66,5 +72,5 @@ class SpawnSh(Action):
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (NiriEvent, VeniriEvent)
 
-    def execute(self, event: AnyEvent, niri: Instance, config: OutputsConfig) -> None:
+    def execute(self, event: AnyEvent, niri: Instance) -> None:
         subprocess.run(["sh", "-c", self.cmd], **self.params)

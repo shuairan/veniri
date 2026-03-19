@@ -5,7 +5,6 @@ from reactivex import Subject, operators as ops, Observable
 from datetime import timedelta
 from typing import Optional, Callable, cast, Any
 
-from veniri.config.config_loader import OutputsConfig
 from veniri.config.rule_config import RuleConfig
 from veniri.logger import logger
 from veniri.StateTracker import StateTracker
@@ -14,7 +13,9 @@ from niripy.events import (
     WorkspaceActivated,
     NiriEvent,
     WindowFocusChanged,
-    WindowLayoutsChanged, WindowsChanged, WindowClosed,
+    WindowLayoutsChanged,
+    WindowsChanged,
+    WindowClosed,
 )
 from veniri.veniri_events import (
     AnyEvent,
@@ -52,9 +53,8 @@ class WindowState:
 
 
 class EventProcessor:
-    def __init__(self, niri: Instance, config: OutputsConfig):
+    def __init__(self, niri: Instance):
         self.niri = niri
-        self.config = config
         self.state = StateTracker()
         self.events: Subject = Subject()
 
@@ -79,7 +79,7 @@ class EventProcessor:
         # Pipeline Windows*: update state
         self.events.pipe(
             of_type(WindowsChanged, WindowOpenedOrChanged, WindowClosed),
-            ops.map(lambda e: self.state.update_windows(e))
+            ops.map(lambda e: self.state.update_windows(e)),
         ).subscribe(
             on_next=lambda window_ids: logger.info(f"State updated for windows: {window_ids}"),
             on_error=lambda e: logger.error(f"Error: {e}"),
@@ -117,7 +117,9 @@ class EventProcessor:
         # Pipeline: window events -> fullscreen detection
         self.events.pipe(
             of_type(WindowLayoutsChanged),
-            ops.debounce(0.1),  # debounce, WindowLayoutsChanged will be triggered multiple times for fullscreen window switch to other monitor
+            ops.debounce(
+                0.1
+            ),  # debounce, WindowLayoutsChanged will be triggered multiple times for fullscreen window switch to other monitor
             ops.map(lambda e: self._detect_fullscreen_switch(cast(WindowLayoutsChanged, e))),
             ops.filter(lambda e: e is not None),
         ).subscribe(
@@ -158,22 +160,16 @@ class EventProcessor:
 
     def register_rule(self, rule: RuleConfig) -> None:
         filter_ops: list[Callable[[Observable[Any]], Observable[Any]]] = [
-            ops.filter(lambda e, f=f: f.predicate(e, self.state))
-            for f in rule.filters
+            ops.filter(lambda e, f=f: f.predicate(e, self.state)) for f in rule.filters
         ]
 
         def execute_all(event: AnyEvent) -> None:
             for action in rule.actions:
-                action.execute(event, self.niri, self.config)
+                action.execute(event, self.niri)
 
-        self.events.pipe(
-            of_type(rule.event_type),
-            *filter_ops
-        ).subscribe(
-            on_next=execute_all,
-            on_error=lambda e: logger.error(f"Rule error: {e}")
+        self.events.pipe(of_type(rule.event_type), *filter_ops).subscribe(
+            on_next=execute_all, on_error=lambda e: logger.error(f"Rule error: {e}")
         )
-
 
     def process_niri_event(self, event: NiriEvent):
         """Process NiriEvents"""
