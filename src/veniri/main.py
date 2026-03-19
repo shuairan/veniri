@@ -1,11 +1,25 @@
-import argparse
 import os
+from pathlib import Path
+from typing import Annotated
+
+import typer
+from rich.console import Console
+from rich.panel import Panel
+
 from veniri.EventProcessor import EventProcessor
 from veniri.config.config_loader import ConfigLoader
 from veniri.logger import logger
 from niripy import Instance
 
-DEFAULT_CONFIG = """outputs {
+app = typer.Typer(
+    name="veniri",
+    help="niri window manager automation daemon",
+    pretty_exceptions_enable=False,  # eigenes Logging statt Typer-Traceback
+)
+console = Console()
+
+DEFAULT_CONFIG = """\
+outputs {
     output "DP-1" {
         default-column-width { proportion 0.5; }
     }
@@ -18,30 +32,27 @@ rules {
 }
 """
 
+CONFIG_OPTION = Annotated[
+    Path,
+    typer.Option("--config", "-c", help="Path to the config file", show_default=True),
+]
 
-def main():
-    parser = argparse.ArgumentParser(description="veniri - niri automation")
-    parser.add_argument("--config", "-c", help="Path to the config file", default="config.kdl")
-    parser.add_argument("--init", action="store_true", help="Create a default config file if it doesn't exist")
-    args = parser.parse_args()
 
-    if args.init:
-        if os.path.exists(args.config):
-            logger.error(f"Config file already exists: {args.config}")
-            exit(1)
-        with open(args.config, "w") as f:
-            f.write(DEFAULT_CONFIG)
-        logger.info(f"Created default config: {args.config}")
-        exit(0)
-
+@app.command()
+def run(
+    config_path: CONFIG_OPTION = Path("config.kdl"),
+):
+    """Start the veniri daemon and process niri events."""
     try:
-       config = ConfigLoader(args.config)
+        config = ConfigLoader(config_path)
     except FileNotFoundError:
-        logger.error(f"Config file not found: {args.config}")
-        exit(1)
+        console.print(f"[bold red]Config file not found:[/] {config_path}")
+        raise typer.Exit(1)
     except Exception as e:
-        logger.error(f"Failed to load config: {e}")
-        exit(1)
+        console.print(f"[bold red]Failed to load config:[/] {e}")
+        raise typer.Exit(1)
+
+    console.print(Panel(f"Starting veniri — config: [cyan]{config_path}[/]", expand=False))
 
     niripy = Instance()
     processor = EventProcessor(niripy)
@@ -57,6 +68,24 @@ def main():
             processor.process_niri_event(event)
     except KeyboardInterrupt:
         logger.info("Shutting down...")
+
+
+@app.command()
+def init(
+    config_path: CONFIG_OPTION = Path("config.kdl"),
+    force: Annotated[bool, typer.Option("--force", "-f", help="Overwrite existing config")] = False,
+):
+    """Create a default config file."""
+    if config_path.exists() and not force:
+        console.print(f"[yellow]Config already exists:[/] {config_path}  (use --force to overwrite)")
+        raise typer.Exit(1)
+
+    config_path.write_text(DEFAULT_CONFIG)
+    console.print(f"[green]✓[/] Created default config: [cyan]{config_path}[/]")
+
+
+def main():
+    app()
 
 
 if __name__ == "__main__":

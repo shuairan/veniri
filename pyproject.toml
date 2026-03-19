@@ -10,6 +10,8 @@ dependencies = [
     "pydantic>=2.12.5",
     "pydantic-core>=2.41.5",
     "reactivex>=4.1.0",
+    "rich>=14.3.3",
+    "typer>=0.24.1",
 ]
 
 [dependency-groups]
@@ -20,7 +22,7 @@ dev = [
 ]
 
 [project.scripts]
-veniri = "veniri.main:main"
+veniri = "veniri.cli:main"
 
 [tool.uv.sources]
 niripy = { git = "https://github.com/shuairan/niripy.git", rev="wip" }
