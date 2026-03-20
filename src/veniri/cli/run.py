@@ -3,6 +3,8 @@ from typing import Annotated
 import typer
 from rich.console import Console
 from rich.panel import Panel
+
+from veniri.cli.init import init
 from veniri.config.config_loader import ConfigLoader
 from veniri.EventProcessor import EventProcessor
 from veniri.logger import logger
@@ -33,10 +35,21 @@ def run(
     for rule in config.rules_config:
         processor.register_rule(rule)
     for sequence_rule in config.sequence_rules_config:
-        processor.register_sequence_rule(sequence_rule)
+        if sequence_rule.allow_gaps:
+            processor.register_loose_sequence(sequence_rule)
+        else:
+            processor.register_sequence_rule(sequence_rule)
 
     try:
         for event in niripy.subscribe():
             processor.process_niri_event(event)
     except KeyboardInterrupt:
         logger.info("Shutting down...")
+
+
+app = typer.Typer(name="veniri", help="niri automation daemon")
+app.command()(run)
+app.command()(init)
+
+if __name__ == "__main__":
+    app()

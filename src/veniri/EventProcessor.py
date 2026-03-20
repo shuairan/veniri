@@ -187,6 +187,91 @@ class EventProcessor:
             on_error=lambda e: logger.error(f"Sequence rule error: {e}")
         )
 
+    def register_loose_sequence(self, rule: SequenceRuleConfig) -> None:
+        from dataclasses import dataclass, field as dc_field
+        from datetime import datetime
+
+        @dataclass
+        class MatchState:
+            step: int = 0
+            start_time: Optional[datetime] = None
+            collected: list = dc_field(default_factory=list)
+            last_completed: list = dc_field(default_factory=list)
+            completed: bool = False
+
+        def reducer(state: MatchState, stamped) -> MatchState:
+            event = stamped.value
+            now: datetime = stamped.timestamp
+
+            current_step_idx = state.step
+            current_start_time = state.start_time
+            current_collected = state.collected
+
+            # Timeout: Sequenz zurücksetzen
+            if current_step_idx > 0 and current_start_time is not None:
+                elapsed = (now - current_start_time).total_seconds()
+                if elapsed > rule.within_seconds:
+                    current_step_idx = 0
+                    current_start_time = None
+                    current_collected = []
+
+            current_step = rule.steps[current_step_idx]
+
+            # Passt das Event auf den aktuellen Schritt?
+            if (isinstance(event, current_step.event_type) and
+                    all(f.predicate(event, self.state) for f in current_step.filters)):
+
+                for action in current_step.actions:
+                    action.execute(event, self.niri)
+
+                new_step = current_step_idx + 1
+                new_collected = current_collected + [stamped]
+                new_start_time = now if current_step_idx == 0 else current_start_time
+                is_done = new_step == len(rule.steps)
+
+                if is_done:
+                    # Sequenz abgeschlossen: collected in last_completed retten,
+                    # State für nächste Sequenz sofort resetten
+                    return MatchState(
+                        step=0,
+                        start_time=None,
+                        collected=[],
+                        last_completed=new_collected,  # hier liegen die Daten für execute_all
+                        completed=True,
+                    )
+                else:
+                    # Zwischenschritt: weiter sammeln
+                    return MatchState(
+                        step=new_step,
+                        start_time=new_start_time,
+                        collected=new_collected,
+                        last_completed=[],
+                        completed=False,
+                    )
+
+            # Kein Match → State unverändert (evtl. nach Timeout-Reset)
+            return MatchState(
+                step=current_step_idx,
+                start_time=current_start_time,
+                collected=current_collected,
+                last_completed=[],
+                completed=False,
+            )
+
+        def execute_all(state: MatchState) -> None:
+            last_event = state.last_completed[-1].value  # nie leer, da is_done-Pfad befüllt
+            for action in rule.actions:
+                action.execute(last_event, self.niri)
+
+        self.events.pipe(
+            ops.timestamp(),
+            ops.scan(reducer, MatchState()),
+            ops.filter(lambda s: s.completed),
+        ).subscribe(
+            on_next=execute_all,
+            on_error=lambda e: logger.error(f"Loose sequence rule error: {e}"),
+        )
+
     def process_niri_event(self, event: NiriEvent):
         """Process NiriEvents"""
         try:

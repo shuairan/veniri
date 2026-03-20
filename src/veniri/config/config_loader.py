@@ -64,8 +64,8 @@ class ConfigLoader:
                     steps.append(SequenceStep(event_type=event_type, filters=filters, actions=actions))
                 elif child.name in ACTION_REGISTRY:
                     actions.append(self._parse_single_action(child))
-
-            rules.append(SequenceRuleConfig(steps=steps, within_seconds=within, actions=actions))
+            allow_gaps = node.props.get("allow-gaps", False)
+            rules.append(SequenceRuleConfig(steps=steps, within_seconds=within, allow_gaps=allow_gaps, actions=actions))
         return rules
 
     def _parse_single_action(self, node) -> Action:

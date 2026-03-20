@@ -41,4 +41,5 @@ class SequenceStep(BaseModel):
 class SequenceRuleConfig(BaseModel):
     steps: list[SequenceStep]
     within_seconds: float
+    allow_gaps: bool = False
     actions: list[Action]
