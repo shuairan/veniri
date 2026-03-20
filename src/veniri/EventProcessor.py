@@ -215,10 +215,12 @@ class EventProcessor:
     def _track_active_window(self, event: WindowFocusChanged):
         """Track active window and safe to state"""
         try:
-            self.state.active_window = self.niri.get_focused_window()
-            output = self.niri.get_focused_output().name
             if event.id is not None:
+                self.state.active_window = self.niri.get_focused_window()
+                output = self.niri.get_focused_output().name
                 self.state.update_window_output(event.id, output)
+            else:
+                self.state.active_window = None
         except Exception as e:
             logger.error(f"Error tracking window: {e}")
         return event.id
