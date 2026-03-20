@@ -1,28 +1,49 @@
+import logging
 import re
-from typing import Any
+import typing
+from typing import Any, Union, Optional
 
-from niripy.events import  WindowOpenedOrChanged
+from niripy.events import WindowOpenedOrChanged, NiriEvent, ConfigLoaded
+from pydantic import BaseModel
+from pydantic.fields import FieldInfo, Field
 
 from veniri.StateTracker import StateTracker
 from veniri.rules.types import Filter
-from veniri.veniri_events import AnyEvent
+from veniri.veniri_events import AnyEvent, VeniriEvent
+
+def _is_string_annotation(annotation) -> bool:
+    """Erkennt str, Optional[str] und str | None korrekt."""
+    if annotation is str:
+        return True
+    if typing.get_origin(annotation) is Union:
+        return str in typing.get_args(annotation)
+    return False
 
 
-class WindowMatcher(Filter):
-    params: dict = {}
+class ParamMatcher(Filter):
+    params: dict[str, Any] = {}
 
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
-        return (WindowOpenedOrChanged,)
+        return (NiriEvent, VeniriEvent)
 
-    def match_all_params(self, obj: Any) -> bool:
-        return all(
-            re.search(pattern, str(getattr(obj, key.replace('-', '_'), "")))
-            for key, pattern in self.params.items()
-        )
+    def _match(self, obj: BaseModel, key: str, value: Any) -> bool:
+        field_name = key.replace("-", "_")
+
+        if field_name not in obj.model_fields:
+            logging.warning(f"Unbekanntes Feld '{key}' auf {type(obj).__name__}")
+            return False
+
+        field: FieldInfo = obj.model_fields[field_name]
+        actual = getattr(obj, field_name, None)
+
+        if _is_string_annotation(field.annotation):
+            return bool(re.search(str(value), str(actual or "")))
+
+        return actual == value
+
+    def match_all_params(self, obj: BaseModel) -> bool:
+        return all(self._match(obj, key, value) for key, value in self.params.items())
 
     def predicate(self, event: AnyEvent, state: StateTracker) -> bool:
-        if type(event) is WindowOpenedOrChanged:
-            win_id = event.window.id
-            window = state.get_window(win_id)
-            return self.match_all_params(window)
-        return False
+        target = event.window if isinstance(event, WindowOpenedOrChanged) else event
+        return self.match_all_params(target)
