@@ -9,7 +9,7 @@ from typing import Any
 import kdl
 from kdl import Node
 
-from veniri.rules.registry import ACTION_REGISTRY, FILTER_REGISTRY
+from veniri.rules.registry import ACTION_REGISTRY
 
 
 def transform_kdl_document(doc: kdl.Document) -> dict[str, Any]:
@@ -58,7 +58,8 @@ def _transform_rules(doc: kdl.Document) -> list[dict[str, Any]]:
         {
             "event_type": rule.args[0],
             "actions": _transform_actions(rule),
-            "filters": _transform_filters(rule),
+            "matches": _transform_matches(rule),
+            "excludes": _transform_excludes(rule),
         }
         for rule in rules_node.getAll("on")
     ]
@@ -83,7 +84,8 @@ def _transform_sequences(doc: kdl.Document) -> list[dict[str, Any]]:
                 steps.append({
                     "event_type": child.args[0],
                     "actions": _transform_actions(child),
-                    "filters": _transform_filters(child),
+                    "matches": _transform_matches(child),
+                    "excludes": _transform_excludes(child),
                 })
             elif child.name in ACTION_REGISTRY:
                 top_level_actions.append(_transform_action(child))
@@ -118,9 +120,9 @@ def _transform_actions(parent: Node) -> list[dict[str, Any]]:
     ]
 
 
-def _transform_filters(parent: Node) -> list[dict[str, Any]]:
-    return [
-        {"name": child.name, "props": dict(child.props)}
-        for child in parent.nodes
-        if child.name in FILTER_REGISTRY
-    ]
+def _transform_matches(parent: Node) -> list[dict[str, Any]]:
+    return [dict(child.props) for child in parent.nodes if child.name == "match"]
+
+
+def _transform_excludes(parent: Node) -> list[dict[str, Any]]:
+    return [dict(child.props) for child in parent.nodes if child.name == "exclude"]

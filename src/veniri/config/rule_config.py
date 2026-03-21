@@ -1,11 +1,13 @@
+from __future__ import annotations
+
 from typing import Any
 
 from niripy.events import NiriEvent
 from pydantic import BaseModel, ValidationInfo, field_validator, model_validator
 
-from veniri.rules.actions import Action
-from veniri.rules.filter import Filter
-from veniri.rules.registry import ACTION_REGISTRY, FILTER_REGISTRY
+from veniri.rules.actions import Action  # noqa: TC001 (Pydantic needs runtime access)
+from veniri.rules.filter import FilterDirective, FilterSet, validate_filter_set
+from veniri.rules.registry import ACTION_REGISTRY
 from veniri.veniri_events import AnyEvent, VeniriEvent
 
 
@@ -49,19 +51,18 @@ def _resolve_action(raw: Any, context: dict[str, Any] | None = None) -> Action:
     return action_cls.model_validate(kwargs)
 
 
-def _resolve_filter(raw: Any) -> Filter:
-    """Accept a raw dict (from KDL transformer) or an already-resolved Filter."""
-    if not isinstance(raw, dict):
-        return raw
-    filter_cls = FILTER_REGISTRY.get(raw["name"])
-    if filter_cls is None:
-        msg = f"Unknown filter '{raw['name']}', known: {list(FILTER_REGISTRY.keys())}"
-        raise ValueError(msg)
-    kwargs: dict[str, Any] = {}
-    props = raw.get("props", {})
-    if props:
-        kwargs["params"] = props
-    return filter_cls.model_validate(kwargs)
+def _resolve_filter_directives(v: Any) -> list[FilterDirective]:
+    """Accept a list of dicts (from KDL transformer) or already-resolved FilterDirectives."""
+    if v is None:
+        return []
+    return [FilterDirective(params=item) if isinstance(item, dict) else item for item in v]
+
+
+def _resolve_filter_set(matches: Any, excludes: Any) -> FilterSet:
+    return FilterSet(
+        matches=_resolve_filter_directives(matches),
+        excludes=_resolve_filter_directives(excludes),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -77,8 +78,8 @@ def _validate_actions(v: Any, info: ValidationInfo) -> list[Action]:
     return [_resolve_action(item, context) for item in (v or [])]
 
 
-def _validate_filters(v: Any) -> list[Filter]:
-    return [_resolve_filter(item) for item in (v or [])]
+def _validate_filter_directives(v: Any) -> list[FilterDirective]:
+    return _resolve_filter_directives(v)
 
 
 # ---------------------------------------------------------------------------
@@ -88,14 +89,23 @@ def _validate_filters(v: Any) -> list[Filter]:
 class RuleConfig(BaseModel):
     event_type: type[NiriEvent | VeniriEvent]
     actions: list[Action]
-    filters: list[Filter]
+    filter: FilterSet = FilterSet()
 
     _validate_event_type = field_validator("event_type", mode="before")(_validate_event_type)
     _validate_actions = field_validator("actions", mode="before")(_validate_actions)
-    _validate_filters = field_validator("filters", mode="before")(_validate_filters)
+
+    @model_validator(mode="before")
+    @classmethod
+    def assemble_filter_set(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "filter" not in data:
+            data["filter"] = _resolve_filter_set(
+                data.pop("matches", None),
+                data.pop("excludes", None),
+            )
+        return data
 
     @model_validator(mode="after")
-    def validate_actions_and_filters(self) -> "RuleConfig":
+    def validate_rule(self) -> RuleConfig:
         for action in self.actions:
             if not action.supports_event_type(self.event_type):
                 supported = [t.__name__ for t in action.supported_events()]
@@ -103,24 +113,32 @@ class RuleConfig(BaseModel):
                     f"Action '{action.name}' does not support event "
                     f"'{self.event_type.__name__}'. Supported: {supported}",
                 )
-        for f in self.filters:
-            if not f.supports_event_type(self.event_type):
-                supported = [t.__name__ for t in f.supported_events()]
-                raise ValueError(
-                    f"Filter '{f.name}' does not support event "
-                    f"'{self.event_type.__name__}'. Supported: {supported}",
-                )
+        validate_filter_set(self.filter, self.event_type)
         return self
 
 
 class SequenceStep(BaseModel):
     event_type: type[AnyEvent]
-    filters: list[Filter]
+    filter: FilterSet = FilterSet()
     actions: list[Action]
 
     _validate_event_type = field_validator("event_type", mode="before")(_validate_event_type)
     _validate_actions = field_validator("actions", mode="before")(_validate_actions)
-    _validate_filters = field_validator("filters", mode="before")(_validate_filters)
+
+    @model_validator(mode="before")
+    @classmethod
+    def assemble_filter_set(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "filter" not in data:
+            data["filter"] = _resolve_filter_set(
+                data.pop("matches", None),
+                data.pop("excludes", None),
+            )
+        return data
+
+    @model_validator(mode="after")
+    def validate_step(self) -> SequenceStep:
+        validate_filter_set(self.filter, self.event_type)
+        return self
 
 
 class SequenceRuleConfig(BaseModel):

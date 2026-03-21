@@ -1,3 +1,5 @@
+"""Tests for config loading pipeline: KDL transformer, resolution helpers, Pydantic models."""
+
 import kdl
 import pytest
 
@@ -9,10 +11,9 @@ from veniri.config.rule_config import (
     SequenceRuleConfig,
     _resolve_action,
     _resolve_event_type,
-    _resolve_filter,
 )
 from veniri.rules.actions import ApplyDefaultColumnWidthAction, SpawnSh
-from veniri.rules.filter import ParamMatcher
+from veniri.rules.filter import FilterDirective
 from veniri.veniri_events import VnrWindowChangedMonitor, VnrWindowFullscreenOpened
 
 
@@ -78,9 +79,10 @@ rules {
         assert len(rules) == 1
         assert rules[0]["event_type"] == "VnrWindowChangedMonitor"
         assert rules[0]["actions"] == [{"name": "apply-default-column-width", "args": [], "props": {}}]
-        assert rules[0]["filters"] == []
+        assert rules[0]["matches"] == []
+        assert rules[0]["excludes"] == []
 
-    def test_parses_rule_with_filter(self):
+    def test_parses_rule_with_match(self):
         doc = kdl.parse("""\
 rules {
     on "VnrWindowFullscreenOpened" {
@@ -90,9 +92,37 @@ rules {
 }
 """)
         rules = transform_kdl_document(doc)["rules"]
-        assert rules[0]["filters"] == [{"name": "match", "props": {"output": "DP-1"}}]
+        assert rules[0]["matches"] == [{"output": "DP-1"}]
+        assert rules[0]["excludes"] == []
         assert rules[0]["actions"][0]["name"] == "spawn-sh"
-        assert rules[0]["actions"][0]["args"] == ["notify-send hi"]
+
+    def test_parses_rule_with_exclude(self):
+        doc = kdl.parse("""\
+rules {
+    on "VnrWindowFullscreenOpened" {
+        exclude output="HDMI-1"
+        spawn-sh "echo"
+    }
+}
+""")
+        rules = transform_kdl_document(doc)["rules"]
+        assert rules[0]["matches"] == []
+        assert rules[0]["excludes"] == [{"output": "HDMI-1"}]
+
+    def test_parses_multiple_match_directives(self):
+        doc = kdl.parse("""\
+rules {
+    on "VnrWindowFullscreenOpened" {
+        match output="DP-1"
+        match output="DP-2"
+        spawn-sh "echo"
+    }
+}
+""")
+        rules = transform_kdl_document(doc)["rules"]
+        assert len(rules[0]["matches"]) == 2
+        assert rules[0]["matches"][0] == {"output": "DP-1"}
+        assert rules[0]["matches"][1] == {"output": "DP-2"}
 
     def test_no_rules_node_returns_empty(self):
         doc = kdl.parse("""\
@@ -141,7 +171,7 @@ sequences {
         assert seq["allow_gaps"] is True
         assert len(seq["steps"]) == 2
         assert seq["steps"][0]["event_type"] == "VnrWindowFullscreenOpened"
-        assert seq["steps"][0]["filters"] == [{"name": "match", "props": {"app_id": "vivaldi"}}]
+        assert seq["steps"][0]["matches"] == [{"app_id": "vivaldi"}]
 
     def test_step_actions_separated_from_top_level(self):
         """Regression test: step-level and top-level actions must not be mixed."""
@@ -226,17 +256,6 @@ class TestResolveAction:
         assert _resolve_action(original) is original
 
 
-class TestResolveFilter:
-    def test_match_filter_from_dict(self):
-        f = _resolve_filter({"name": "match", "props": {"output": "DP-1"}})
-        assert isinstance(f, ParamMatcher)
-        assert f.params == {"output": "DP-1"}
-
-    def test_unknown_filter_raises(self):
-        with pytest.raises(ValueError, match="Unknown filter"):
-            _resolve_filter({"name": "no-such-filter", "props": {}})
-
-
 # ===========================================================================
 # Pydantic models with dict input (validators)
 # ===========================================================================
@@ -246,7 +265,6 @@ class TestRuleConfigFromDict:
         rule = RuleConfig.model_validate({
             "event_type": "VnrWindowChangedMonitor",
             "actions": [{"name": "apply-default-column-width", "args": [], "props": {}}],
-            "filters": [],
         })
         assert rule.event_type is VnrWindowChangedMonitor
         assert len(rule.actions) == 1
@@ -258,17 +276,42 @@ class TestRuleConfigFromDict:
             RuleConfig.model_validate({
                 "event_type": "VnrWindowFullscreenOpened",
                 "actions": [{"name": "apply-default-column-width", "args": [], "props": {}}],
-                "filters": [],
             })
 
-    def test_with_filter(self):
+    def test_with_match(self):
         rule = RuleConfig.model_validate({
             "event_type": "VnrWindowFullscreenOpened",
             "actions": [{"name": "spawn-sh", "args": ["echo"], "props": {}}],
-            "filters": [{"name": "match", "props": {"output": "DP-1"}}],
+            "matches": [{"output": "DP-1"}],
         })
-        assert len(rule.filters) == 1
-        assert isinstance(rule.filters[0], ParamMatcher)
+        assert len(rule.filter.matches) == 1
+        assert isinstance(rule.filter.matches[0], FilterDirective)
+        assert rule.filter.matches[0].params == {"output": "DP-1"}
+
+    def test_with_exclude(self):
+        rule = RuleConfig.model_validate({
+            "event_type": "VnrWindowFullscreenOpened",
+            "actions": [{"name": "spawn-sh", "args": ["echo"], "props": {}}],
+            "excludes": [{"output": "HDMI-1"}],
+        })
+        assert len(rule.filter.excludes) == 1
+        assert rule.filter.excludes[0].params == {"output": "HDMI-1"}
+
+    def test_rejects_invalid_match_param(self):
+        with pytest.raises(ValueError, match="has no field"):
+            RuleConfig.model_validate({
+                "event_type": "VnrWindowChangedMonitor",
+                "actions": [{"name": "spawn-sh", "args": ["echo"], "props": {}}],
+                "matches": [{"nonexistent_field": "value"}],
+            })
+
+    def test_rejects_invalid_exclude_param(self):
+        with pytest.raises(ValueError, match="has no field"):
+            RuleConfig.model_validate({
+                "event_type": "VnrWindowChangedMonitor",
+                "actions": [{"name": "spawn-sh", "args": ["echo"], "props": {}}],
+                "excludes": [{"nonexistent_field": "value"}],
+            })
 
 
 class TestSequenceRuleConfigFromDict:
@@ -278,12 +321,10 @@ class TestSequenceRuleConfigFromDict:
                 {
                     "event_type": "VnrWindowFullscreenOpened",
                     "actions": [{"name": "spawn-sh", "args": ["step1"], "props": {}}],
-                    "filters": [],
                 },
                 {
                     "event_type": "VnrWindowFullscreenClosed",
                     "actions": [],
-                    "filters": [],
                 },
             ],
             "within_seconds": 5.0,
@@ -296,6 +337,20 @@ class TestSequenceRuleConfigFromDict:
         assert seq.actions[0].cmd == "done"
         assert seq.within_seconds == 5.0
         assert seq.allow_gaps is True
+
+    def test_step_rejects_invalid_match_param(self):
+        with pytest.raises(ValueError, match="has no field"):
+            SequenceRuleConfig.model_validate({
+                "steps": [
+                    {
+                        "event_type": "VnrWindowChangedMonitor",
+                        "matches": [{"nonexistent": "val"}],
+                        "actions": [],
+                    },
+                ],
+                "within_seconds": 1.0,
+                "actions": [],
+            })
 
 
 # ===========================================================================
@@ -339,7 +394,8 @@ outputs {
         assert isinstance(config.rules_config[0].actions[0], ApplyDefaultColumnWidthAction)
         # outputs_config was injected into the action
         assert config.rules_config[0].actions[0].outputs_config is config.outputs_config
-        assert isinstance(config.rules_config[1].filters[0], ParamMatcher)
+        assert len(config.rules_config[1].filter.matches) == 1
+        assert config.rules_config[1].filter.matches[0].params == {"output": "DP-1"}
 
         assert len(config.sequence_rules_config) == 1
         seq = config.sequence_rules_config[0]
@@ -394,3 +450,21 @@ outputs {
         assert isinstance(action, ApplyDefaultColumnWidthAction)
         assert action.outputs_config is not None
         assert action.outputs_config["DP-2"].default_column_width == 0.7
+
+    def test_match_exclude_in_config(self, tmp_path):
+        cfg = tmp_path / "config.kdl"
+        cfg.write_text("""\
+rules {
+    on "VnrWindowFullscreenOpened" {
+        match output="DP-1"
+        match output="DP-2"
+        exclude output="HDMI-1"
+        spawn-sh "echo"
+    }
+}
+""")
+        config = ConfigLoader(cfg)
+        rule = config.rules_config[0]
+        assert len(rule.filter.matches) == 2
+        assert len(rule.filter.excludes) == 1
+        assert rule.filter.excludes[0].params == {"output": "HDMI-1"}

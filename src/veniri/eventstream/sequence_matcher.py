@@ -11,6 +11,8 @@ from datetime import datetime
 from niripy import Instance
 
 from veniri.config.rule_config import SequenceRuleConfig
+from veniri.logger import logger
+from veniri.rules.filter import evaluate_filter
 from veniri.state_tracker import StateTracker
 from veniri.veniri_events import AnyEvent
 
@@ -56,7 +58,10 @@ def make_sequence_reducer(
         if _matches_step(event, current_step, state):
             # Fire step actions immediately
             for action in current_step.actions:
-                action.execute(event, niri)
+                try:
+                    action.execute(event, niri)
+                except Exception as e:  # noqa: BLE001
+                    logger.error(f"Step action '{action.name}' failed: {e}")
 
             next_index = seq.step_index + 1
             start = now if seq.step_index == 0 else seq.start_time
@@ -77,10 +82,10 @@ def make_sequence_reducer(
 
 
 def _matches_step(event: AnyEvent, step, state: StateTracker) -> bool:
-    """Check if an event matches a sequence step (type + filters)."""
+    """Check if an event matches a sequence step (type + filter)."""
     if not isinstance(event, step.event_type):
         return False
-    return all(f.predicate(event, state) for f in step.filters)
+    return evaluate_filter(event, step.filter, state)
 
 
 def _unchanged(seq: SequenceState) -> SequenceState:

@@ -1,5 +1,6 @@
 from veniri.rules.actions import Action, ApplyDefaultColumnWidthAction, NiriCmd, SpawnSh
-from veniri.rules.filter import Filter, ParamMatcher
+from veniri.rules.filter import ParamMatcher
+from veniri.rules.types import Matcher
 
 
 ACTION_REGISTRY: dict[str, type[Action]] = {
@@ -8,7 +9,7 @@ ACTION_REGISTRY: dict[str, type[Action]] = {
     "spawn-sh": SpawnSh,
 }
 
-FILTER_REGISTRY: dict[str, type[Filter]] = {
-    "match": ParamMatcher,
+# Matchers keyed by param name. Params not found here use DEFAULT_MATCHER.
+MATCHER_REGISTRY: dict[str, Matcher] = {}
 
-}
+DEFAULT_MATCHER: Matcher = ParamMatcher()

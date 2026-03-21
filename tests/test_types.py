@@ -1,10 +1,10 @@
+"""Tests for veniri.rules.types and veniri.rules.registry."""
+
 from niripy import Instance
 from niripy.events import NiriEvent
 
-from veniri.rules.filter import ParamMatcher
-from veniri.rules.registry import ACTION_REGISTRY, FILTER_REGISTRY
-from veniri.rules.types import Action, Filter
-from veniri.state_tracker import StateTracker
+from veniri.rules.registry import ACTION_REGISTRY, DEFAULT_MATCHER, MATCHER_REGISTRY
+from veniri.rules.types import Action, Matcher
 from veniri.veniri_events import AnyEvent, VeniriEvent, VnrWindowChangedMonitor
 
 
@@ -21,13 +21,13 @@ class WindowAction(Action):
         pass
 
 
-class AnyEventFilter(Filter):
+class AnyEventAction(Action):
     """Supports any NiriEvent or VeniriEvent."""
     def supported_events(self):
         return (NiriEvent, VeniriEvent)
 
-    def predicate(self, event: AnyEvent, state: StateTracker) -> bool:
-        return True
+    def execute(self, event: AnyEvent, niri: Instance) -> None:
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -43,8 +43,8 @@ class TestSupportsEventType:
 
     def test_subclass_is_supported(self):
         # VnrWindowChangedMonitor extends VeniriEvent
-        # AnyEventFilter supports VeniriEvent → must accept VnrWindowChangedMonitor
-        assert AnyEventFilter().supports_event_type(VnrWindowChangedMonitor) is True
+        # AnyEventAction supports VeniriEvent → must accept VnrWindowChangedMonitor
+        assert AnyEventAction().supports_event_type(VnrWindowChangedMonitor) is True
 
     def test_niri_event_not_supported_by_window_action(self):
         assert WindowAction().supports_event_type(NiriEvent) is False
@@ -58,9 +58,6 @@ class TestNameProperty:
     def test_name_equals_class_name(self):
         assert WindowAction().name == "WindowAction"
 
-    def test_name_for_param_matcher(self):
-        assert ParamMatcher(params={}).name == "ParamMatcher"
-
 
 # ---------------------------------------------------------------------------
 # Registry
@@ -70,13 +67,12 @@ class TestRegistry:
     def test_action_registry_keys(self):
         assert set(ACTION_REGISTRY.keys()) == {"apply-default-column-width", "niri-cmd", "spawn-sh"}
 
-    def test_filter_registry_keys(self):
-        assert set(FILTER_REGISTRY.keys()) == {"match"}
-
     def test_registry_values_are_types(self):
         for name, cls in ACTION_REGISTRY.items():
             assert issubclass(cls, Action), f"{name!r} must be an Action subclass"
 
-    def test_filter_registry_values_are_types(self):
-        for name, cls in FILTER_REGISTRY.items():
-            assert issubclass(cls, Filter), f"{name!r} must be a Filter subclass"
+    def test_default_matcher_is_a_matcher(self):
+        assert isinstance(DEFAULT_MATCHER, Matcher)
+
+    def test_matcher_registry_is_dict(self):
+        assert isinstance(MATCHER_REGISTRY, dict)

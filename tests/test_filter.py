@@ -1,8 +1,17 @@
+"""Tests for veniri.rules.filter — ParamMatcher, FilterDirective, FilterSet, evaluate_filter."""
+
 from typing import Optional
 
+import pytest
 from pydantic import BaseModel
 
-from veniri.rules.filter import ParamMatcher, _is_string_annotation
+from veniri.rules.filter import (
+    FilterDirective,
+    FilterSet,
+    ParamMatcher,
+    _is_string_annotation,
+    evaluate_filter,
+)
 from veniri.state_tracker import StateTracker
 from veniri.veniri_events import VnrWindowChangedMonitor
 
@@ -28,6 +37,7 @@ class EventWithWindow(BaseModel):
 
 
 STATE = StateTracker()
+M = ParamMatcher()
 
 
 # ---------------------------------------------------------------------------
@@ -55,85 +65,128 @@ class TestIsStringAnnotation:
 
 
 # ---------------------------------------------------------------------------
-# ParamMatcher._match
+# ParamMatcher.check
 # ---------------------------------------------------------------------------
 
-class TestParamMatcherMatch:
-    M = ParamMatcher(params={})  # params don't matter for _match
-
+class TestParamMatcherCheck:
     def test_string_exact(self):
-        assert self.M._match(FlatEvent(title="Firefox", count=1), "title", "Firefox") is True
+        assert M.check("title", "Firefox", FlatEvent(title="Firefox", count=1), STATE) is True
 
     def test_string_regex(self):
-        assert self.M._match(FlatEvent(title="Firefox — Google", count=1), "title", "Fire.*") is True
+        assert M.check("title", "Fire.*", FlatEvent(title="Firefox — Google", count=1), STATE) is True
 
     def test_string_regex_no_match(self):
-        assert self.M._match(FlatEvent(title="Chromium", count=1), "title", "^Firefox") is False
+        assert M.check("title", "^Firefox", FlatEvent(title="Chromium", count=1), STATE) is False
 
     def test_string_none_value(self):
-        assert self.M._match(FlatEvent(title="x", count=1, output=None), "output", "anything") is False
+        assert M.check("output", "anything", FlatEvent(title="x", count=1, output=None), STATE) is False
 
     def test_int_equality(self):
-        assert self.M._match(FlatEvent(title="x", count=42), "count", 42) is True
+        assert M.check("count", 42, FlatEvent(title="x", count=42), STATE) is True
 
     def test_int_inequality(self):
-        assert self.M._match(FlatEvent(title="x", count=42), "count", 99) is False
+        assert M.check("count", 99, FlatEvent(title="x", count=42), STATE) is False
 
     def test_unknown_field_returns_false(self):
-        assert self.M._match(FlatEvent(title="x", count=1), "nonexistent", "x") is False
+        assert M.check("nonexistent", "x", FlatEvent(title="x", count=1), STATE) is False
 
     def test_hyphenated_key_maps_to_underscore(self):
         event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-2")
-        assert self.M._match(event, "new-output", "DP-2") is True
+        assert M.check("new-output", "DP-2", event, STATE) is True
 
-
-# ---------------------------------------------------------------------------
-# ParamMatcher.predicate
-# ---------------------------------------------------------------------------
-
-class TestParamMatcherPredicate:
-    def test_match_on_flat_event(self):
-        matcher = ParamMatcher(params={"new_output": "DP-2"})
-        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-2")
-        assert matcher.predicate(event, STATE) is True
-
-    def test_no_match_on_flat_event(self):
-        matcher = ParamMatcher(params={"new_output": "DP-1"})
-        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-2")
-        assert matcher.predicate(event, STATE) is False
-
-    def test_multiple_params_all_must_match(self):
-        matcher = ParamMatcher(params={"old_output": "A", "new_output": "DP-2"})
-        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-2")
-        assert matcher.predicate(event, STATE) is True
-
-    def test_multiple_params_partial_match_fails(self):
-        matcher = ParamMatcher(params={"old_output": "X", "new_output": "DP-2"})
-        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-2")
-        assert matcher.predicate(event, STATE) is False
-
-    def test_match_window_field_when_event_has_window(self):
-        matcher = ParamMatcher(params={"title": "Firefox"})
+    def test_window_field_resolution(self):
         event = EventWithWindow(output="DP-1", window=WindowModel(title="Firefox", app_id="firefox"))
-        assert matcher.predicate(event, STATE) is True
-
-    def test_no_match_window_field(self):
-        matcher = ParamMatcher(params={"title": "Chromium"})
-        event = EventWithWindow(output="DP-1", window=WindowModel(title="Firefox", app_id="firefox"))
-        assert matcher.predicate(event, STATE) is False
+        assert M.check("title", "Firefox", event, STATE) is True
 
     def test_event_level_field_not_delegated_to_window(self):
-        # "output" exists on EventWithWindow itself → matched against event, not window
-        matcher = ParamMatcher(params={"output": "DP-1"})
         event = EventWithWindow(output="DP-1", window=WindowModel(title="x", app_id="x"))
-        assert matcher.predicate(event, STATE) is True
+        assert M.check("output", "DP-1", event, STATE) is True
 
     def test_regex_match_on_window_field(self):
-        matcher = ParamMatcher(params={"title": "Fire.*"})
         event = EventWithWindow(output="DP-1", window=WindowModel(title="Firefox", app_id="firefox"))
-        assert matcher.predicate(event, STATE) is True
+        assert M.check("title", "Fire.*", event, STATE) is True
 
-    def test_empty_params_always_matches(self):
-        matcher = ParamMatcher(params={})
+
+# ---------------------------------------------------------------------------
+# ParamMatcher.validate_param
+# ---------------------------------------------------------------------------
+
+class TestParamMatcherValidateParam:
+    def test_valid_field(self):
+        M.validate_param("new_output", VnrWindowChangedMonitor)  # no error
+
+    def test_hyphenated_field(self):
+        M.validate_param("new-output", VnrWindowChangedMonitor)  # no error
+
+    def test_invalid_field_raises(self):
+        with pytest.raises(ValueError, match="has no field"):
+            M.validate_param("nonexistent", VnrWindowChangedMonitor)
+
+    def test_nested_window_field(self):
+        # EventWithWindow has a 'window' field with 'title' on the nested model
+        M.validate_param("title", EventWithWindow)  # no error
+
+    def test_nested_invalid_field_raises(self):
+        with pytest.raises(ValueError, match="has no field"):
+            M.validate_param("nonexistent", EventWithWindow)
+
+
+# ---------------------------------------------------------------------------
+# evaluate_filter
+# ---------------------------------------------------------------------------
+
+class TestEvaluateFilter:
+    def test_empty_filter_set_accepts(self):
         event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="B")
-        assert matcher.predicate(event, STATE) is True
+        assert evaluate_filter(event, FilterSet(), STATE) is True
+
+    def test_single_match_passes(self):
+        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-2")
+        fs = FilterSet(matches=[FilterDirective(params={"new_output": "DP-2"})])
+        assert evaluate_filter(event, fs, STATE) is True
+
+    def test_single_match_fails(self):
+        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-1")
+        fs = FilterSet(matches=[FilterDirective(params={"new_output": "DP-2"})])
+        assert evaluate_filter(event, fs, STATE) is False
+
+    def test_multiple_matches_or_combined(self):
+        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-1")
+        fs = FilterSet(matches=[
+            FilterDirective(params={"new_output": "DP-2"}),  # fails
+            FilterDirective(params={"new_output": "DP-1"}),  # passes
+        ])
+        assert evaluate_filter(event, fs, STATE) is True
+
+    def test_match_params_and_combined(self):
+        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-2")
+        fs = FilterSet(matches=[FilterDirective(params={"old_output": "A", "new_output": "DP-2"})])
+        assert evaluate_filter(event, fs, STATE) is True
+
+    def test_match_params_and_combined_partial_fail(self):
+        event = VnrWindowChangedMonitor(window_id=1, old_output="X", new_output="DP-2")
+        fs = FilterSet(matches=[FilterDirective(params={"old_output": "A", "new_output": "DP-2"})])
+        assert evaluate_filter(event, fs, STATE) is False
+
+    def test_exclude_rejects(self):
+        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-1")
+        fs = FilterSet(excludes=[FilterDirective(params={"new_output": "DP-1"})])
+        assert evaluate_filter(event, fs, STATE) is False
+
+    def test_exclude_does_not_reject_non_matching(self):
+        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-2")
+        fs = FilterSet(excludes=[FilterDirective(params={"new_output": "DP-1"})])
+        assert evaluate_filter(event, fs, STATE) is True
+
+    def test_exclude_takes_priority_over_match(self):
+        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-1")
+        fs = FilterSet(
+            matches=[FilterDirective(params={"old_output": "A"})],
+            excludes=[FilterDirective(params={"new_output": "DP-1"})],
+        )
+        assert evaluate_filter(event, fs, STATE) is False
+
+    def test_empty_params_match_everything(self):
+        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="B")
+        fs = FilterSet(matches=[FilterDirective(params={})])
+        assert evaluate_filter(event, fs, STATE) is True

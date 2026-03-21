@@ -1,10 +1,16 @@
-from abc import ABC, abstractmethod
+from __future__ import annotations
 
-from niripy import Instance
+from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING, Any
+
 from pydantic import BaseModel, computed_field
 
-from veniri.state_tracker import StateTracker
-from veniri.veniri_events import AnyEvent
+
+if TYPE_CHECKING:
+    from niripy import Instance
+
+    from veniri.state_tracker import StateTracker
+    from veniri.veniri_events import AnyEvent
 
 
 class EventSupportMixin(ABC, BaseModel):
@@ -27,7 +33,15 @@ class Action(EventSupportMixin, ABC):
         pass
 
 
-class Filter(EventSupportMixin, ABC):
+class Matcher(ABC):
+    """Checks whether a single param=value pair matches an event."""
+
     @abstractmethod
-    def predicate(self, event: AnyEvent, state: StateTracker) -> bool:
-        pass
+    def check(self, param: str, value: Any, event: AnyEvent, state: StateTracker) -> bool:
+        """Return True if the event satisfies param=value."""
+
+    def validate_param(self, param: str, event_type: type[AnyEvent]) -> None:
+        """Validate at config load time that param is valid for event_type.
+
+        Override to perform validation. Default: no-op (accepts everything).
+        """

@@ -1,20 +1,27 @@
+from __future__ import annotations
+
 import re
 import typing
+from dataclasses import dataclass, field
 from types import UnionType
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from niripy.events import NiriEvent
 from pydantic import BaseModel
 
 from veniri.logger import logger
-from veniri.rules.types import Filter
-from veniri.state_tracker import StateTracker
-from veniri.veniri_events import AnyEvent, VeniriEvent
+from veniri.rules.types import Matcher
 
 
-if typing.TYPE_CHECKING:
+if TYPE_CHECKING:
     from pydantic.fields import FieldInfo
 
+    from veniri.state_tracker import StateTracker
+    from veniri.veniri_events import AnyEvent
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
 
 def _is_string_annotation(annotation: type | None) -> bool:
     """Detects str, Optional[str] and str | None correctly."""
@@ -26,44 +33,122 @@ def _is_string_annotation(annotation: type | None) -> bool:
     return False
 
 
-class ParamMatcher(Filter):
-    params: dict[str, Any] = {}
+def _resolve_match_target(event: object, field_name: str) -> tuple[BaseModel, str] | None:
+    """Find the object where *field_name* lives.
 
-    def supported_events(self) -> tuple[type[AnyEvent], ...]:
-        return (NiriEvent, VeniriEvent)
+    Checks the event itself first, then nested BaseModel fields (e.g. window).
+    """
+    if isinstance(event, BaseModel) and field_name in type(event).model_fields:
+        return event, field_name
+    if isinstance(event, BaseModel):
+        for fname in type(event).model_fields:
+            nested = getattr(event, fname, None)
+            if isinstance(nested, BaseModel) and field_name in type(nested).model_fields:
+                return nested, field_name
+    return None
 
-    def _match(self, obj: BaseModel, key: str, value: Any) -> bool:
-        field_name = key.replace("-", "_")
-        obj_type = type(obj)
 
-        if field_name not in obj_type.model_fields:
-            logger.warning(f"unknown field '{key}' in {obj_type.__name__}")
+def _resolve_field_type(event_type: type, field_name: str) -> bool:
+    """Check if *field_name* exists on *event_type* or a nested BaseModel field."""
+    if issubclass(event_type, BaseModel) and field_name in event_type.model_fields:
+        return True
+    if issubclass(event_type, BaseModel):
+        for finfo in event_type.model_fields.values():
+            ann = finfo.annotation
+            # Unwrap Optional / Union
+            if typing.get_origin(ann) in (UnionType, typing.Union):
+                for arg in typing.get_args(ann):
+                    if isinstance(arg, type) and issubclass(arg, BaseModel):
+                        ann = arg
+                        break
+            if isinstance(ann, type) and issubclass(ann, BaseModel) and field_name in ann.model_fields:
+                return True
+    return False
+
+
+# ---------------------------------------------------------------------------
+# ParamMatcher (default matcher)
+# ---------------------------------------------------------------------------
+
+class ParamMatcher(Matcher):
+    """Default matcher: resolves fields from event (or nested models), regex for strings."""
+
+    def check(self, param: str, value: Any, event: AnyEvent, state: StateTracker) -> bool:
+        field_name = param.replace("-", "_")
+        target = _resolve_match_target(event, field_name)
+        if target is None:
+            logger.warning(f"unknown field '{param}' in {type(event).__name__}")
             return False
 
-        field: FieldInfo = obj_type.model_fields[field_name]
-        actual = getattr(obj, field_name, None)
+        obj, fname = target
+        field: FieldInfo = type(obj).model_fields[fname]
+        actual = getattr(obj, fname, None)
 
         if _is_string_annotation(field.annotation):
             return bool(re.search(str(value), str(actual or "")))
-
         return actual == value
 
-    def match_all_params(self, obj: BaseModel) -> bool:
-        return all(self._match(obj, key, value) for key, value in self.params.items())
+    def validate_param(self, param: str, event_type: type[AnyEvent]) -> None:
+        field_name = param.replace("-", "_")
+        if not _resolve_field_type(event_type, field_name):
+            msg = f"Event '{event_type.__name__}' has no field '{param}'"
+            raise ValueError(msg)
 
-    def predicate(self, event: AnyEvent, _: StateTracker) -> bool:
-        # If the event has a window and we are matching against window-specific fields
-        # (like title, app_id), we should match against the window object.
-        if hasattr(event, "window"):
-            # Check if any param is NOT in the event but IS in the window
-            event_fields = type(event).model_fields if isinstance(event, BaseModel) else {}
-            window_fields = type(event.window).model_fields if isinstance(event.window, BaseModel) else {}
 
-            # If we have params that only exist on the window, we match against the window.
-            # Otherwise, if params exist on the event (like 'output' on Vnr events), we match the event.
-            for key in self.params:
-                field_name = key.replace("-", "_")
-                if field_name not in event_fields and field_name in window_fields:
-                    return self.match_all_params(event.window)
+# ---------------------------------------------------------------------------
+# FilterDirective, FilterSet & evaluation
+# ---------------------------------------------------------------------------
 
-        return self.match_all_params(event)
+@dataclass
+class FilterDirective:
+    """A single match or exclude directive — params are AND-combined."""
+    params: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class FilterSet:
+    """A set of match/exclude directives for filtering events."""
+    matches: list[FilterDirective] = field(default_factory=list)
+    excludes: list[FilterDirective] = field(default_factory=list)
+
+
+def _get_matcher(param: str) -> Matcher:
+    """Look up the matcher for a param name (lazy import to avoid circular deps)."""
+    from veniri.rules.registry import DEFAULT_MATCHER, MATCHER_REGISTRY
+    return MATCHER_REGISTRY.get(param, DEFAULT_MATCHER)
+
+
+def _directive_matches(directive: FilterDirective, event: AnyEvent, state: StateTracker) -> bool:
+    """All params in a directive must match (AND)."""
+    return all(
+        _get_matcher(p).check(p, v, event, state)
+        for p, v in directive.params.items()
+    )
+
+
+def evaluate_filter(
+    event: AnyEvent,
+    filter_set: FilterSet,
+    state: StateTracker,
+) -> bool:
+    """Evaluate niri-style match/exclude semantics.
+
+    - excludes: OR-combined — if ANY exclude matches, reject
+    - matches: OR-combined — if ANY match matches, accept (empty = accept all)
+    """
+    if any(_directive_matches(d, event, state) for d in filter_set.excludes):
+        return False
+    if not filter_set.matches:
+        return True
+    return any(_directive_matches(d, event, state) for d in filter_set.matches)
+
+
+def validate_filter_set(
+    filter_set: FilterSet,
+    event_type: type[AnyEvent],
+) -> None:
+    """Validate all params in all directives against the event type at config time."""
+    for directive in [*filter_set.matches, *filter_set.excludes]:
+        for param in directive.params:
+            matcher = _get_matcher(param)
+            matcher.validate_param(param, event_type)

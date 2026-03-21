@@ -1,19 +1,18 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from reactivex import operators as ops
 
 from veniri.eventstream.functions import of_type
 from veniri.eventstream.sequence_matcher import SequenceState, make_sequence_reducer
 from veniri.logger import logger
+from veniri.rules.filter import evaluate_filter
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from niripy import Instance
-    from reactivex import Observable, Subject
+    from reactivex import Subject
 
     from veniri.config.rule_config import RuleConfig, SequenceRuleConfig
     from veniri.state_tracker import StateTracker
@@ -27,15 +26,16 @@ class RuleEngine:
         self.state = state
 
     def register_rule(self, rule: RuleConfig) -> None:
-        filter_ops: list[Callable[[Observable[Any]], Observable[Any]]] = [
-            ops.filter(lambda e, f=f: f.predicate(e, self.state)) for f in rule.filters
-        ]
-
         def execute_all(event: AnyEvent) -> None:
+            if not evaluate_filter(event, rule.filter, self.state):
+                return
             for action in rule.actions:
-                action.execute(event, self.niri)
+                try:
+                    action.execute(event, self.niri)
+                except Exception as e:  # noqa: BLE001
+                    logger.error(f"Action '{action.name}' failed: {e}")
 
-        self.events.pipe(of_type(rule.event_type), *filter_ops).subscribe(
+        self.events.pipe(of_type(rule.event_type)).subscribe(
             on_next=execute_all, on_error=lambda e: logger.error(f"Rule error: {e}"),
         )
 
@@ -44,7 +44,10 @@ class RuleEngine:
 
         def execute_final(seq: SequenceState) -> None:
             for action in rule.actions:
-                action.execute(seq.last_event, self.niri)
+                try:
+                    action.execute(seq.last_event, self.niri)
+                except Exception as e:  # noqa: BLE001
+                    logger.error(f"Sequence action '{action.name}' failed: {e}")
 
         self.events.pipe(
             ops.timestamp(),

@@ -3,7 +3,7 @@
 from conftest import make_action, make_engine, make_window
 
 from veniri.config.rule_config import SequenceRuleConfig, SequenceStep
-from veniri.rules.filter import ParamMatcher
+from veniri.rules.filter import FilterDirective, FilterSet
 from veniri.veniri_events import (
     VnrWindowChangedMonitor,
     VnrWindowFullscreenClosed,
@@ -17,7 +17,7 @@ from veniri.veniri_events import (
 
 class TestStrictSequence:
     def _same_type_rule(self, *, step_actions=None, final_actions=None):
-        """Two VnrWindowChangedMonitor steps, distinguished by new_output filter."""
+        """Two VnrWindowChangedMonitor steps, distinguished by new_output match."""
         if step_actions is None:
             step_actions = [[], []]
         if final_actions is None:
@@ -27,12 +27,12 @@ class TestStrictSequence:
             steps=[
                 SequenceStep(
                     event_type=VnrWindowChangedMonitor,
-                    filters=[ParamMatcher(params={"new_output": "DP-1"})],
+                    filter=FilterSet(matches=[FilterDirective(params={"new_output": "DP-1"})]),
                     actions=step_actions[0],
                 ),
                 SequenceStep(
                     event_type=VnrWindowChangedMonitor,
-                    filters=[ParamMatcher(params={"new_output": "DP-2"})],
+                    filter=FilterSet(matches=[FilterDirective(params={"new_output": "DP-2"})]),
                     actions=step_actions[1],
                 ),
             ],
@@ -79,7 +79,7 @@ class TestStrictSequence:
         assert len(s2.calls) == 1
         assert len(final.calls) == 1
 
-    def test_with_additional_filter(self):
+    def test_with_additional_match_params(self):
         engine, events, _ = make_engine()
         final = make_action("done")
 
@@ -87,12 +87,14 @@ class TestStrictSequence:
             steps=[
                 SequenceStep(
                     event_type=VnrWindowChangedMonitor,
-                    filters=[ParamMatcher(params={"new_output": "DP-1", "window_id": 42})],
+                    filter=FilterSet(matches=[
+                        FilterDirective(params={"new_output": "DP-1", "window_id": 42}),
+                    ]),
                     actions=[],
                 ),
                 SequenceStep(
                     event_type=VnrWindowChangedMonitor,
-                    filters=[ParamMatcher(params={"new_output": "DP-2"})],
+                    filter=FilterSet(matches=[FilterDirective(params={"new_output": "DP-2"})]),
                     actions=[],
                 ),
             ],
@@ -119,8 +121,8 @@ class TestStrictSequence:
 
         rule = SequenceRuleConfig(
             steps=[
-                SequenceStep(event_type=VnrWindowFullscreenOpened, filters=[], actions=[]),
-                SequenceStep(event_type=VnrWindowChangedMonitor, filters=[], actions=[]),
+                SequenceStep(event_type=VnrWindowFullscreenOpened, actions=[]),
+                SequenceStep(event_type=VnrWindowChangedMonitor, actions=[]),
             ],
             within_seconds=5.0,
             allow_gaps=False,
@@ -140,8 +142,8 @@ class TestStrictSequence:
 
         rule = SequenceRuleConfig(
             steps=[
-                SequenceStep(event_type=VnrWindowFullscreenOpened, filters=[], actions=[]),
-                SequenceStep(event_type=VnrWindowFullscreenClosed, filters=[], actions=[]),
+                SequenceStep(event_type=VnrWindowFullscreenOpened, actions=[]),
+                SequenceStep(event_type=VnrWindowFullscreenClosed, actions=[]),
             ],
             within_seconds=5.0,
             allow_gaps=False,
@@ -162,8 +164,8 @@ class TestStrictSequence:
 
         rule = SequenceRuleConfig(
             steps=[
-                SequenceStep(event_type=VnrWindowFullscreenOpened, filters=[], actions=[]),
-                SequenceStep(event_type=VnrWindowFullscreenClosed, filters=[], actions=[]),
+                SequenceStep(event_type=VnrWindowFullscreenOpened, actions=[]),
+                SequenceStep(event_type=VnrWindowFullscreenClosed, actions=[]),
             ],
             within_seconds=5.0,
             allow_gaps=False,
@@ -191,8 +193,8 @@ class TestLooseSequence:
 
         return SequenceRuleConfig(
             steps=[
-                SequenceStep(event_type=VnrWindowFullscreenOpened, filters=[], actions=step_actions[0]),
-                SequenceStep(event_type=VnrWindowFullscreenClosed, filters=[], actions=step_actions[1]),
+                SequenceStep(event_type=VnrWindowFullscreenOpened, actions=step_actions[0]),
+                SequenceStep(event_type=VnrWindowFullscreenClosed, actions=step_actions[1]),
             ],
             within_seconds=5.0,
             allow_gaps=True,
@@ -259,8 +261,8 @@ class TestLooseSequence:
 
         rule = SequenceRuleConfig(
             steps=[
-                SequenceStep(event_type=VnrWindowFullscreenOpened, filters=[], actions=[]),
-                SequenceStep(event_type=VnrWindowFullscreenClosed, filters=[], actions=[]),
+                SequenceStep(event_type=VnrWindowFullscreenOpened, actions=[]),
+                SequenceStep(event_type=VnrWindowFullscreenClosed, actions=[]),
             ],
             within_seconds=1.0,
             allow_gaps=True,
@@ -288,7 +290,7 @@ class TestLooseSequence:
         events.on_next(VnrWindowFullscreenClosed(window=win, output="DP-1"))
         assert len(final.calls) == 2
 
-    def test_with_filter_on_step(self):
+    def test_with_match_on_step(self):
         engine, events, _ = make_engine()
         final = make_action("done")
 
@@ -296,10 +298,10 @@ class TestLooseSequence:
             steps=[
                 SequenceStep(
                     event_type=VnrWindowFullscreenOpened,
-                    filters=[ParamMatcher(params={"output": "DP-1"})],
+                    filter=FilterSet(matches=[FilterDirective(params={"output": "DP-1"})]),
                     actions=[],
                 ),
-                SequenceStep(event_type=VnrWindowFullscreenClosed, filters=[], actions=[]),
+                SequenceStep(event_type=VnrWindowFullscreenClosed, actions=[]),
             ],
             within_seconds=5.0,
             allow_gaps=True,
@@ -322,8 +324,8 @@ class TestLooseSequence:
 
         rule = SequenceRuleConfig(
             steps=[
-                SequenceStep(event_type=VnrWindowFullscreenOpened, filters=[], actions=[]),
-                SequenceStep(event_type=VnrWindowChangedMonitor, filters=[], actions=[]),
+                SequenceStep(event_type=VnrWindowFullscreenOpened, actions=[]),
+                SequenceStep(event_type=VnrWindowChangedMonitor, actions=[]),
             ],
             within_seconds=5.0,
             allow_gaps=True,
@@ -347,8 +349,8 @@ class TestStrictVsLoose:
         final_s, final_l = make_action("strict"), make_action("loose")
 
         steps = [
-            SequenceStep(event_type=VnrWindowFullscreenOpened, filters=[], actions=[]),
-            SequenceStep(event_type=VnrWindowChangedMonitor, filters=[], actions=[]),
+            SequenceStep(event_type=VnrWindowFullscreenOpened, actions=[]),
+            SequenceStep(event_type=VnrWindowChangedMonitor, actions=[]),
         ]
 
         engine_s, events_s, _ = make_engine()
@@ -374,8 +376,8 @@ class TestStrictVsLoose:
         final_s, final_l = make_action("strict"), make_action("loose")
 
         steps = [
-            SequenceStep(event_type=VnrWindowFullscreenOpened, filters=[], actions=[]),
-            SequenceStep(event_type=VnrWindowFullscreenClosed, filters=[], actions=[]),
+            SequenceStep(event_type=VnrWindowFullscreenOpened, actions=[]),
+            SequenceStep(event_type=VnrWindowFullscreenClosed, actions=[]),
         ]
 
         engine_s, events_s, _ = make_engine()
