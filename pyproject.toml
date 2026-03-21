@@ -17,6 +17,8 @@ dependencies = [
 [dependency-groups]
 dev = [
     "mypy>=1.19.1",
+    "pytest>=9.0.2",
+    "pytest-cov>=7.0.0",
     "ruff>=0.15.6",
     "ty>=0.0.23",
 ]
@@ -27,15 +29,9 @@ veniri = "veniri.cli:main"
 [tool.uv.sources]
 niripy = { git = "https://github.com/shuairan/niripy.git", rev="wip" }
 
-[tool.pytest]
-addopts = [
-    "--strict-markers",
-    "--junit-xml=report.xml",
-    "--cov-report=term",
-    "--cov-report=lcov",
-    "--cov-report=xml",
-    "--cov=multidog",
-]
+[tool.pytest.ini_options]
+addopts = ["--strict-markers"]
+pythonpath = ["src"]
 
 [tool.ruff]
 line-length = 120

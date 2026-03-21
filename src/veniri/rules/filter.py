@@ -34,12 +34,13 @@ class ParamMatcher(Filter):
 
     def _match(self, obj: BaseModel, key: str, value: Any) -> bool:
         field_name = key.replace("-", "_")
+        obj_type = type(obj)
 
-        if field_name not in obj.model_fields:
-            logger.warning(f"unknown field '{key}' in {type(obj).__name__}")
+        if field_name not in obj_type.model_fields:
+            logger.warning(f"unknown field '{key}' in {obj_type.__name__}")
             return False
 
-        field: FieldInfo = obj.model_fields[field_name]
+        field: FieldInfo = obj_type.model_fields[field_name]
         actual = getattr(obj, field_name, None)
 
         if _is_string_annotation(field.annotation):
@@ -55,8 +56,8 @@ class ParamMatcher(Filter):
         # (like title, app_id), we should match against the window object.
         if hasattr(event, "window"):
             # Check if any param is NOT in the event but IS in the window
-            event_fields = event.model_fields if isinstance(event, BaseModel) else {}
-            window_fields = event.window.model_fields if isinstance(event.window, BaseModel) else {}
+            event_fields = type(event).model_fields if isinstance(event, BaseModel) else {}
+            window_fields = type(event.window).model_fields if isinstance(event.window, BaseModel) else {}
 
             # If we have params that only exist on the window, we match against the window.
             # Otherwise, if params exist on the event (like 'output' on Vnr events), we match the event.
