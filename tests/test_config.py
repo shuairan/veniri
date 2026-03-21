@@ -120,7 +120,7 @@ rules {
 class TestTransformSequences:
     def test_parses_sequence(self):
         doc = kdl.parse("""\
-rules {
+sequences {
     sequence within=5.0 allow-gaps=true {
         on "VnrWindowFullscreenOpened" {
             match app_id="vivaldi"
@@ -145,7 +145,7 @@ rules {
     def test_step_actions_separated_from_top_level(self):
         """Regression test: step-level and top-level actions must not be mixed."""
         doc = kdl.parse("""\
-rules {
+sequences {
     sequence within=1 {
         on "VnrWindowFullscreenOpened" {
             spawn-sh "step-action"
@@ -172,7 +172,7 @@ rules {
 
     def test_default_within_and_allow_gaps(self):
         doc = kdl.parse("""\
-rules {
+sequences {
     sequence {
         on "VnrWindowFullscreenOpened" {
         }

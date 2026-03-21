@@ -69,12 +69,12 @@ def _transform_rules(doc: kdl.Document) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 def _transform_sequences(doc: kdl.Document) -> list[dict[str, Any]]:
-    rules_node = doc.get("rules")
-    if rules_node is None:
+    sequences_node = doc.get("sequences")
+    if sequences_node is None:
         return []
 
     sequences: list[dict[str, Any]] = []
-    for node in rules_node.getAll("sequence"):
+    for node in sequences_node.getAll("sequence"):
         steps: list[dict[str, Any]] = []
         top_level_actions: list[dict[str, Any]] = []
 

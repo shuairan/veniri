@@ -31,7 +31,14 @@ rules {
         niri-cmd "move-window-to-floating" id="{id}"
     }
 
-    // sequences are multi event matchers, actions fire when all rules matched within the timeframe
+    on "ConfigLoaded" {
+        match failed=true
+        spawn-sh "notify-send 'Config loading failed'"
+    }
+}
+
+// sequences are multi event matchers, actions fire when all steps matched within the timeframe
+sequences {
     /-sequence within=0.1 {
         on "WindowOpenedOrChanged" { match app_id="firefox"; }
         on "WindowOpenedOrChanged" { match title=r"^.*:\s\(Bitwarden\s.*\)\s*-\s*.*—\s*Mozilla Firefox$$"; }
@@ -40,7 +47,7 @@ rules {
         niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
     }
 
-    // it's also possible to fire actions for sequence steps, which will be directly executed for seach matching step
+    // it's also possible to fire actions for sequence steps, which will be directly executed for each matching step
     // (idea is to implement a "save-param" feature, which collects infos from the steps and provides them for final actions)
     /-sequence within=10 {
         on "WindowOpenedOrChanged" {
@@ -65,13 +72,6 @@ rules {
         }
         spawn-sh "notify-send 'vivaldi within 10s fullscreen toggled'"
     }
-
-
-    on "ConfigLoaded" {
-        match failed=true
-        spawn-sh "notify-send 'Config loading failed'"
-    }
-
 }
 
 // output settings for 'apply-default-column-width' action
