@@ -50,20 +50,26 @@ def _resolve_match_target(event: object, field_name: str) -> tuple[BaseModel, st
 
 def _resolve_field_type(event_type: type, field_name: str) -> bool:
     """Check if *field_name* exists on *event_type* or a nested BaseModel field."""
-    if issubclass(event_type, BaseModel) and field_name in event_type.model_fields:
-        return True
-    if issubclass(event_type, BaseModel):
-        for finfo in event_type.model_fields.values():
-            ann = finfo.annotation
-            # Unwrap Optional / Union
-            if typing.get_origin(ann) in (UnionType, typing.Union):
-                for arg in typing.get_args(ann):
-                    if isinstance(arg, type) and issubclass(arg, BaseModel):
-                        ann = arg
-                        break
-            if isinstance(ann, type) and issubclass(ann, BaseModel) and field_name in ann.model_fields:
-                return True
-    return False
+    return field_name in _available_fields(event_type)
+
+
+def _available_fields(event_type: type) -> set[str]:
+    """Collect all matchable field names for an event type (including nested models)."""
+    fields: set[str] = set()
+    if not issubclass(event_type, BaseModel):
+        return fields
+    fields.update(event_type.model_fields.keys())
+    for finfo in event_type.model_fields.values():
+        ann = finfo.annotation
+        # Unwrap Optional / Union
+        if typing.get_origin(ann) in (UnionType, typing.Union):
+            for arg in typing.get_args(ann):
+                if isinstance(arg, type) and issubclass(arg, BaseModel):
+                    ann = arg
+                    break
+        if isinstance(ann, type) and issubclass(ann, BaseModel):
+            fields.update(ann.model_fields.keys())
+    return fields
 
 
 # ---------------------------------------------------------------------------
@@ -91,7 +97,11 @@ class ParamMatcher(Matcher):
     def validate_param(self, param: str, event_type: type[AnyEvent]) -> None:
         field_name = param.replace("-", "_")
         if not _resolve_field_type(event_type, field_name):
-            msg = f"Event '{event_type.__name__}' has no field '{param}'"
+            valid = sorted(_available_fields(event_type))
+            msg = (
+                f"Event '{event_type.__name__}' has no field '{param}'.\n"
+                f"  Valid fields: {', '.join(valid)}"
+            )
             raise ValueError(msg)
 
 

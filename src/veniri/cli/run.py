@@ -3,6 +3,7 @@ from typing import Annotated
 
 import typer
 from niripy import Instance
+from pydantic import ValidationError
 from rich.console import Console
 from rich.panel import Panel
 
@@ -15,6 +16,19 @@ from veniri.logger import logger
 console = Console()
 
 
+def _format_validation_error(err: ValidationError) -> str:
+    """Extract human-readable messages from a Pydantic ValidationError."""
+    lines = []
+    for e in err.errors():
+        loc = " → ".join(str(part) for part in e["loc"] if part != "__root__")
+        msg = e["msg"].removeprefix("Value error, ")
+        if loc:
+            lines.append(f"  {loc}: {msg}")
+        else:
+            lines.append(f"  {msg}")
+    return "\n".join(lines)
+
+
 def run(
     config_path: Annotated[
         Path, typer.Option("--config", "-c", help="Path to config file"),
@@ -25,6 +39,9 @@ def run(
         config = ConfigLoader(config_path)
     except FileNotFoundError:
         console.print(f"[bold red]Config not found:[/] {config_path}")
+        raise typer.Exit(1)
+    except ValidationError as e:
+        console.print(f"[bold red]Config error:[/]\n{_format_validation_error(e)}")
         raise typer.Exit(1)
     except Exception as e:  # noqa: BLE001
         console.print(f"[bold red]Failed to load config:[/] {e}")

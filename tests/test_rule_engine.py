@@ -1,6 +1,6 @@
 """Tests for veniri.eventstream.rule_engine — simple (non-sequence) rules."""
 
-from conftest import make_action, make_engine, make_window
+from conftest import make_action, make_engine, make_monitor_event, make_window
 
 from veniri.config.rule_config import RuleConfig
 from veniri.rules.filter import FilterDirective, FilterSet
@@ -15,7 +15,7 @@ class TestRegisterRule:
         rule = RuleConfig(event_type=VnrWindowChangedMonitor, actions=[action])
         engine.register_rule(rule)
 
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="DP-1", new_output="DP-2"))
+        events.on_next(make_monitor_event(old_output="DP-1", new_output="DP-2"))
         assert action.calls[0].new_output == "DP-2"
 
     def test_action_does_not_fire_on_wrong_event_type(self):
@@ -39,10 +39,10 @@ class TestRegisterRule:
         )
         engine.register_rule(rule)
 
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="DP-2", new_output="DP-1"))
+        events.on_next(make_monitor_event(old_output="DP-2", new_output="DP-1"))
         assert len(action.calls) == 0
 
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="DP-1", new_output="DP-2"))
+        events.on_next(make_monitor_event(old_output="DP-1", new_output="DP-2"))
         assert len(action.calls) == 1
 
     def test_multiple_actions_all_fire(self):
@@ -52,7 +52,7 @@ class TestRegisterRule:
         rule = RuleConfig(event_type=VnrWindowChangedMonitor, actions=[a1, a2])
         engine.register_rule(rule)
 
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="B"))
+        events.on_next(make_monitor_event(old_output="A", new_output="B"))
         assert len(a1.calls) == 1
         assert len(a2.calls) == 1
 
@@ -71,13 +71,13 @@ class TestRegisterRule:
         )
         engine.register_rule(rule)
 
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="X", new_output="DP-1"))
+        events.on_next(make_monitor_event(old_output="X", new_output="DP-1"))
         assert len(action.calls) == 1
 
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="X", new_output="DP-2"))
+        events.on_next(make_monitor_event(old_output="X", new_output="DP-2"))
         assert len(action.calls) == 2
 
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="X", new_output="DP-3"))
+        events.on_next(make_monitor_event(old_output="X", new_output="DP-3"))
         assert len(action.calls) == 2  # no match
 
     def test_exclude_blocks_matching_event(self):
@@ -91,10 +91,10 @@ class TestRegisterRule:
         )
         engine.register_rule(rule)
 
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="X", new_output="DP-1"))
+        events.on_next(make_monitor_event(old_output="X", new_output="DP-1"))
         assert len(action.calls) == 0  # excluded
 
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="X", new_output="DP-2"))
+        events.on_next(make_monitor_event(old_output="X", new_output="DP-2"))
         assert len(action.calls) == 1  # not excluded
 
     def test_exclude_takes_priority_over_match(self):
@@ -112,8 +112,8 @@ class TestRegisterRule:
         engine.register_rule(rule)
 
         # Matches the match directive, but also matches the exclude
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="X", new_output="DP-1"))
+        events.on_next(make_monitor_event(old_output="X", new_output="DP-1"))
         assert len(action.calls) == 0
 
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="X", new_output="DP-2"))
+        events.on_next(make_monitor_event(old_output="X", new_output="DP-2"))
         assert len(action.calls) == 1

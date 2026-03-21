@@ -11,7 +11,7 @@ AnyEvent = NiriEvent | VeniriEvent
 
 
 class VnrWindowChangedMonitor(VeniriEvent):
-    window_id: int
+    window: Window
     old_output: str
     new_output: str
 

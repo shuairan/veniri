@@ -14,6 +14,7 @@ from veniri.rules.filter import (
 )
 from veniri.state_tracker import StateTracker
 from veniri.veniri_events import VnrWindowChangedMonitor
+from conftest import make_monitor_event
 
 
 # ---------------------------------------------------------------------------
@@ -91,7 +92,7 @@ class TestParamMatcherCheck:
         assert M.check("nonexistent", "x", FlatEvent(title="x", count=1), STATE) is False
 
     def test_hyphenated_key_maps_to_underscore(self):
-        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-2")
+        event = make_monitor_event(old_output="A", new_output="DP-2")
         assert M.check("new-output", "DP-2", event, STATE) is True
 
     def test_window_field_resolution(self):
@@ -137,21 +138,21 @@ class TestParamMatcherValidateParam:
 
 class TestEvaluateFilter:
     def test_empty_filter_set_accepts(self):
-        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="B")
+        event = make_monitor_event(old_output="A", new_output="B")
         assert evaluate_filter(event, FilterSet(), STATE) is True
 
     def test_single_match_passes(self):
-        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-2")
+        event = make_monitor_event(old_output="A", new_output="DP-2")
         fs = FilterSet(matches=[FilterDirective(params={"new_output": "DP-2"})])
         assert evaluate_filter(event, fs, STATE) is True
 
     def test_single_match_fails(self):
-        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-1")
+        event = make_monitor_event(old_output="A", new_output="DP-1")
         fs = FilterSet(matches=[FilterDirective(params={"new_output": "DP-2"})])
         assert evaluate_filter(event, fs, STATE) is False
 
     def test_multiple_matches_or_combined(self):
-        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-1")
+        event = make_monitor_event(old_output="A", new_output="DP-1")
         fs = FilterSet(matches=[
             FilterDirective(params={"new_output": "DP-2"}),  # fails
             FilterDirective(params={"new_output": "DP-1"}),  # passes
@@ -159,27 +160,27 @@ class TestEvaluateFilter:
         assert evaluate_filter(event, fs, STATE) is True
 
     def test_match_params_and_combined(self):
-        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-2")
+        event = make_monitor_event(old_output="A", new_output="DP-2")
         fs = FilterSet(matches=[FilterDirective(params={"old_output": "A", "new_output": "DP-2"})])
         assert evaluate_filter(event, fs, STATE) is True
 
     def test_match_params_and_combined_partial_fail(self):
-        event = VnrWindowChangedMonitor(window_id=1, old_output="X", new_output="DP-2")
+        event = make_monitor_event(old_output="X", new_output="DP-2")
         fs = FilterSet(matches=[FilterDirective(params={"old_output": "A", "new_output": "DP-2"})])
         assert evaluate_filter(event, fs, STATE) is False
 
     def test_exclude_rejects(self):
-        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-1")
+        event = make_monitor_event(old_output="A", new_output="DP-1")
         fs = FilterSet(excludes=[FilterDirective(params={"new_output": "DP-1"})])
         assert evaluate_filter(event, fs, STATE) is False
 
     def test_exclude_does_not_reject_non_matching(self):
-        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-2")
+        event = make_monitor_event(old_output="A", new_output="DP-2")
         fs = FilterSet(excludes=[FilterDirective(params={"new_output": "DP-1"})])
         assert evaluate_filter(event, fs, STATE) is True
 
     def test_exclude_takes_priority_over_match(self):
-        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-1")
+        event = make_monitor_event(old_output="A", new_output="DP-1")
         fs = FilterSet(
             matches=[FilterDirective(params={"old_output": "A"})],
             excludes=[FilterDirective(params={"new_output": "DP-1"})],
@@ -187,6 +188,6 @@ class TestEvaluateFilter:
         assert evaluate_filter(event, fs, STATE) is False
 
     def test_empty_params_match_everything(self):
-        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="B")
+        event = make_monitor_event(old_output="A", new_output="B")
         fs = FilterSet(matches=[FilterDirective(params={})])
         assert evaluate_filter(event, fs, STATE) is True

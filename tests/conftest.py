@@ -10,7 +10,7 @@ from reactivex import Subject
 from veniri.eventstream.rule_engine import RuleEngine
 from veniri.rules.types import Action
 from veniri.state_tracker import StateTracker
-from veniri.veniri_events import AnyEvent, VeniriEvent
+from veniri.veniri_events import AnyEvent, VeniriEvent, VnrWindowChangedMonitor
 
 
 _LAYOUT = WindowLayout.model_validate({
@@ -43,6 +43,14 @@ def make_window(*, window_id: int = 1, app_id: str = "test", title: str = "test"
         "workspace_id": 1, "is_focused": False, "is_floating": False,
         "is_urgent": False, "layout": _LAYOUT, "focus_timestamp": None,
     }, context={"instance": _NIRI_MOCK})
+
+
+def make_monitor_event(
+    *, window_id: int = 1, old_output: str = "DP-1", new_output: str = "DP-2",
+) -> VnrWindowChangedMonitor:
+    return VnrWindowChangedMonitor(
+        window=make_window(window_id=window_id), old_output=old_output, new_output=new_output,
+    )
 
 
 def make_action(label: str = "test") -> RecordingAction:

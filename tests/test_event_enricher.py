@@ -84,7 +84,7 @@ class TestDetectMonitorSwitch:
 
         result = detect_monitor_switch(state, event)
         assert isinstance(result, VnrWindowChangedMonitor)
-        assert result.window_id == win.id
+        assert result.window.id == win.id
         assert result.old_output == "DP-1"
         assert result.new_output == "DP-2"
 

@@ -1,6 +1,6 @@
 """Tests for veniri.eventstream.sequence_matcher — strict and loose sequences."""
 
-from conftest import make_action, make_engine, make_window
+from conftest import make_action, make_engine, make_monitor_event, make_window
 
 from veniri.config.rule_config import SequenceRuleConfig, SequenceStep
 from veniri.rules.filter import FilterDirective, FilterSet
@@ -47,10 +47,10 @@ class TestStrictSequence:
         rule = self._same_type_rule(final_actions=[final])
         engine.register_sequence_rule(rule)
 
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="X", new_output="DP-1"))
+        events.on_next(make_monitor_event(old_output="X", new_output="DP-1"))
         assert len(final.calls) == 0
 
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="DP-1", new_output="DP-2"))
+        events.on_next(make_monitor_event(old_output="DP-1", new_output="DP-2"))
         assert len(final.calls) == 1
 
     def test_does_not_fire_when_filter_mismatches(self):
@@ -59,8 +59,8 @@ class TestStrictSequence:
         rule = self._same_type_rule(final_actions=[final])
         engine.register_sequence_rule(rule)
 
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="X", new_output="DP-1"))
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="X", new_output="DP-1"))
+        events.on_next(make_monitor_event(old_output="X", new_output="DP-1"))
+        events.on_next(make_monitor_event(old_output="X", new_output="DP-1"))
         assert len(final.calls) == 0
 
     def test_step_actions_fire_immediately(self):
@@ -70,12 +70,12 @@ class TestStrictSequence:
         rule = self._same_type_rule(step_actions=[[s1], [s2]], final_actions=[final])
         engine.register_sequence_rule(rule)
 
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="X", new_output="DP-1"))
+        events.on_next(make_monitor_event(old_output="X", new_output="DP-1"))
         assert len(s1.calls) == 1
         assert len(s2.calls) == 0
         assert len(final.calls) == 0
 
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="DP-1", new_output="DP-2"))
+        events.on_next(make_monitor_event(old_output="DP-1", new_output="DP-2"))
         assert len(s2.calls) == 1
         assert len(final.calls) == 1
 
@@ -88,7 +88,7 @@ class TestStrictSequence:
                 SequenceStep(
                     event_type=VnrWindowChangedMonitor,
                     filter=FilterSet(matches=[
-                        FilterDirective(params={"new_output": "DP-1", "window_id": 42}),
+                        FilterDirective(params={"new_output": "DP-1", "id": 42}),
                     ]),
                     actions=[],
                 ),
@@ -104,14 +104,14 @@ class TestStrictSequence:
         )
         engine.register_sequence_rule(rule)
 
-        # Wrong window_id on step 1
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="X", new_output="DP-1"))
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="DP-1", new_output="DP-2"))
+        # Wrong window id on step 1
+        events.on_next(make_monitor_event(window_id=1, old_output="X", new_output="DP-1"))
+        events.on_next(make_monitor_event(window_id=1, old_output="DP-1", new_output="DP-2"))
         assert len(final.calls) == 0
 
-        # Correct window_id
-        events.on_next(VnrWindowChangedMonitor(window_id=42, old_output="X", new_output="DP-1"))
-        events.on_next(VnrWindowChangedMonitor(window_id=42, old_output="DP-1", new_output="DP-2"))
+        # Correct window id
+        events.on_next(make_monitor_event(window_id=42, old_output="X", new_output="DP-1"))
+        events.on_next(make_monitor_event(window_id=42, old_output="DP-1", new_output="DP-2"))
         assert len(final.calls) == 1
 
     def test_different_event_types_work(self):
@@ -132,7 +132,7 @@ class TestStrictSequence:
 
         win = make_window()
         events.on_next(VnrWindowFullscreenOpened(window=win, output="DP-1"))
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="DP-1", new_output="DP-2"))
+        events.on_next(make_monitor_event(old_output="DP-1", new_output="DP-2"))
         assert len(final.calls) == 1
 
     def test_resets_on_wrong_relevant_event(self):
@@ -175,7 +175,7 @@ class TestStrictSequence:
 
         win = make_window()
         events.on_next(VnrWindowFullscreenOpened(window=win, output="DP-1"))
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="B"))
+        events.on_next(make_monitor_event(old_output="A", new_output="B"))
         events.on_next(VnrWindowFullscreenClosed(window=win, output="DP-1"))
         assert len(final.calls) == 1
 
@@ -222,8 +222,8 @@ class TestLooseSequence:
 
         win = make_window()
         events.on_next(VnrWindowFullscreenOpened(window=win, output="DP-1"))
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="B"))
-        events.on_next(VnrWindowChangedMonitor(window_id=2, old_output="C", new_output="D"))
+        events.on_next(make_monitor_event(old_output="A", new_output="B"))
+        events.on_next(make_monitor_event(window_id=2, old_output="C", new_output="D"))
         events.on_next(VnrWindowFullscreenClosed(window=win, output="DP-1"))
         assert len(final.calls) == 1
 
@@ -335,7 +335,7 @@ class TestLooseSequence:
 
         win = make_window()
         events.on_next(VnrWindowFullscreenOpened(window=win, output="DP-1"))
-        events.on_next(VnrWindowChangedMonitor(window_id=1, old_output="DP-1", new_output="DP-2"))
+        events.on_next(make_monitor_event(old_output="DP-1", new_output="DP-2"))
         assert len(final.calls) == 1
 
 
@@ -365,7 +365,7 @@ class TestStrictVsLoose:
 
         for subj in [events_s, events_l]:
             subj.on_next(VnrWindowFullscreenOpened(window=win, output="DP-1"))
-            subj.on_next(VnrWindowChangedMonitor(window_id=1, old_output="DP-1", new_output="DP-2"))
+            subj.on_next(make_monitor_event(old_output="DP-1", new_output="DP-2"))
 
         assert len(final_s.calls) == 1
         assert len(final_l.calls) == 1

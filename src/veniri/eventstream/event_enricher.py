@@ -116,16 +116,16 @@ def detect_monitor_switch(
     state: StateTracker, event: WindowOpenedOrChanged,
 ) -> VnrWindowChangedMonitor | None:
     """Detect if a window moved to a different output, using tracked state."""
-    window_id = event.window.id
+    window = event.window
     if state.active_output is None:
         return None
 
     current_output = state.active_output.name
-    old_output = state.get_window_state(window_id).output
-    state.update_window_output(window_id, current_output)
+    old_output = state.get_window_state(window.id).output
+    state.update_window_output(window.id, current_output)
 
     if old_output != "unknown" and old_output != current_output:
-        return VnrWindowChangedMonitor(window_id=window_id, old_output=old_output, new_output=current_output)
+        return VnrWindowChangedMonitor(window=window, old_output=old_output, new_output=current_output)
     return None
 
 

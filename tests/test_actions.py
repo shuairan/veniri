@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from pydantic import BaseModel
 
+from conftest import make_window
 from veniri.config.output_config import OutputsConfig
 from veniri.rules.actions import ApplyDefaultColumnWidthAction, NiriCmd, SpawnSh
 from veniri.veniri_events import VeniriEvent, VnrWindowChangedMonitor
@@ -16,7 +17,7 @@ class TestApplyDefaultColumnWidthAction:
     def test_no_config_is_noop(self):
         action = ApplyDefaultColumnWidthAction()
         niri = MagicMock()
-        action.execute(VnrWindowChangedMonitor(window_id=1, old_output="DP-1", new_output="DP-2"), niri)
+        action.execute(VnrWindowChangedMonitor(window=make_window(), old_output="DP-1", new_output="DP-2"), niri)
         niri.action.assert_not_called()
 
     def test_wrong_event_type_is_noop(self):
@@ -30,14 +31,14 @@ class TestApplyDefaultColumnWidthAction:
         config = OutputsConfig.model_validate({"DP-1": {"default_column_width": 0.5}})
         action = ApplyDefaultColumnWidthAction(outputs_config=config)
         niri = MagicMock()
-        action.execute(VnrWindowChangedMonitor(window_id=1, old_output="DP-1", new_output="HDMI-1"), niri)
+        action.execute(VnrWindowChangedMonitor(window=make_window(), old_output="DP-1", new_output="HDMI-1"), niri)
         niri.action.assert_not_called()
 
     def test_calls_set_column_width_with_correct_proportion(self):
         config = OutputsConfig.model_validate({"DP-2": {"default_column_width": 0.7}})
         action = ApplyDefaultColumnWidthAction(outputs_config=config)
         niri = MagicMock()
-        action.execute(VnrWindowChangedMonitor(window_id=1, old_output="DP-1", new_output="DP-2"), niri)
+        action.execute(VnrWindowChangedMonitor(window=make_window(), old_output="DP-1", new_output="DP-2"), niri)
         niri.action.assert_called_once_with("set-column-width", change={"SetProportion": 70.0})
 
     def test_supported_events(self):
@@ -61,12 +62,12 @@ class TestNiriCmdResolveParams:
         assert result == {"change": {"SetProportion": 70}}
 
     def test_template_resolves_event_field(self):
-        event = VnrWindowChangedMonitor(window_id=42, old_output="A", new_output="B")
-        result = NiriCmd.resolve_params(event, {"id": "{window_id}"})
+        event = VnrWindowChangedMonitor(window=make_window(window_id=42), old_output="A", new_output="B")
+        result = NiriCmd.resolve_params(event, {"id": "{id}"})
         assert result == {"id": 42}
 
     def test_template_with_hyphenated_key(self):
-        event = VnrWindowChangedMonitor(window_id=1, old_output="A", new_output="DP-2")
+        event = VnrWindowChangedMonitor(window=make_window(), old_output="A", new_output="DP-2")
         result = NiriCmd.resolve_params(event, {"out": "{new-output}"})
         assert result == {"out": "DP-2"}
 
@@ -77,8 +78,8 @@ class TestNiriCmdResolveParams:
 
 class TestNiriCmdGetAttr:
     def test_field_directly_on_event(self):
-        event = VnrWindowChangedMonitor(window_id=5, old_output="A", new_output="B")
-        assert NiriCmd._get_attr(event, "window_id") == 5
+        event = VnrWindowChangedMonitor(window=make_window(), old_output="A", new_output="B")
+        assert NiriCmd._get_attr(event, "old_output") == "A"
 
     def test_field_in_nested_model(self):
         class Inner(BaseModel):
@@ -88,6 +89,10 @@ class TestNiriCmdGetAttr:
             window: Inner
 
         assert NiriCmd._get_attr(Outer(window=Inner(title="Firefox")), "title") == "Firefox"
+
+    def test_nested_window_field(self):
+        event = VnrWindowChangedMonitor(window=make_window(window_id=5), old_output="A", new_output="B")
+        assert NiriCmd._get_attr(event, "id") == 5
 
     def test_missing_field_raises_attribute_error(self):
         with pytest.raises(AttributeError):

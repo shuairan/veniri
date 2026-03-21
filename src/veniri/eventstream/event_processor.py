@@ -44,7 +44,7 @@ class EventProcessor:
         self.events.pipe(
             of_type(VnrWindowChangedMonitor),
         ).subscribe(
-            on_next=lambda e: logger.info(f"Output switched from {e.old_output} to {e.new_output}"),
+            on_next=lambda e: logger.info(f"Window {e.window.id}: output switched from {e.old_output} to {e.new_output}"),
         )
 
         self.events.pipe(
