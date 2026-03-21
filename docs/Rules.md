@@ -17,100 +17,111 @@ rules {
 }
 ```
 
-## Examples
+## Events
 
-### React to a niri event
+### niri events
 
-```kdl
-rules {
-    on "WindowOpenedOrChanged" {
-        match app-id=r#"^com.mitchellh.ghostty$"# title="float"
-        spawn-sh "notify-send 'ghostty float window detected'"
-        niri-cmd "move-window-to-floating" id="{id}"
-    }
-}
-```
+All niri built-in events are supported. The event names correspond directly to niri's IPC event names.
+See the [niri IPC docs](https://docs.rs/niri-ipc/latest/niri_ipc/enum.Event.html) for the full list and available fields.
 
-### React to a veniri event
+Common examples:
 
-```kdl
-rules {
-    on "VnrWindowFullscreenOpened" {
-        match output="DP-1"
-        spawn-sh "notify-send 'Fullscreen on main display'"
-    }
+| Event | Description                                   |
+|---|-----------------------------------------------|
+| `WindowOpenedOrChanged` | A window was opened or its properties changed |
+| `WindowClosed` | A window was closed                           |
+| `WindowFocusChanged` | The focused window changed                    |
+| `WorkspaceActivated` | A workspace was activated                     |
+| `WindowLayoutsChanged` | Window layout changed (size, position)        |
 
-    on "VnrWindowFullscreenClosed" {
-        match output="DP-1"
-        spawn-sh "notify-send 'Left fullscreen'"
-    }
-}
-```
 
-### Multiple actions per rule
+### veniri events
 
-All actions fire in order when the event matches:
+veniri emits additional higher-level events derived from niri's event stream:
 
-```kdl
-rules {
-    on "VnrWindowChangedMonitor" {
-        apply-default-column-width
-        spawn-sh "notify-send 'Window moved to {new_output}'"
-    }
-}
-```
+| Event | Fields                               | Description |
+|---|--------------------------------------|---|
+| `VnrWindowChangedMonitor` | `window`, `old-output`, `new-output` | Window moved to a different output |
+| `VnrWindowFullscreenOpened` | `window`, `output`                   | Window entered fullscreen |
+| `VnrWindowFullscreenClosed` | `window`, `output`                   | Window left fullscreen |
 
-### Filter with regex
+The `window` field is a niri [Window](https://docs.rs/niri-ipc/latest/niri_ipc/struct.Window.html) object — its sub-fields (`id`, `app-id`, `title`, etc.) can be used in `match`/`exclude` directives.
 
-String fields are matched using regex (`re.search`), so partial matches work:
+
+
+
+
+## Filters
+
+Rules and sequence steps support `match` and `exclude` directives to control which events trigger actions. The semantics follow niri's window rules.
+
+### `match`
+
+Includes events where the given fields match. Multiple fields in a single `match` are AND-combined:
 
 ```kdl
-rules {
-    on "WindowOpenedOrChanged" {
-        match app-id="firefox" title=r"^Private Browsing"
-        spawn-sh "echo private browsing window"
-    }
-}
+match app-id="firefox" title="YouTube"
+// → matches only if BOTH app-id and title match
 ```
-
-### Multiple match directives (OR)
 
 Multiple `match` directives are OR-combined — any one matching is enough:
 
 ```kdl
-rules {
-    on "VnrWindowFullscreenOpened" {
-        match output="DP-1"
-        match output="DP-2"
-        spawn-sh "notify-send 'Fullscreen on main displays'"
-    }
+on "VnrWindowFullscreenOpened" {
+    match output="DP-1"
+    match output="DP-2"
+    // → matches fullscreen on DP-1 OR DP-2
+    spawn-sh "notify-send 'Fullscreen on main displays'"
 }
 ```
 
-### Exclude
+If no `match` directives are present, all events of the given type are accepted.
 
-`exclude` directives reject events. They take priority over `match` — if any exclude matches, the event is rejected:
+### `exclude`
+
+Rejects events where the given fields match. Excludes take priority over matches — if any `exclude` matches, the event is rejected regardless of `match` directives:
 
 ```kdl
-rules {
-    on "WindowOpenedOrChanged" {
-        match app-id="firefox"
-        exclude title="Private Browsing"
-        spawn-sh "echo firefox (not private)"
-    }
+on "WindowOpenedOrChanged" {
+    match app-id="firefox"
+    exclude title="Private Browsing"
+    // → matches firefox windows, but NOT private browsing windows
+    spawn-sh "echo matched"
 }
 ```
 
-### React to config reload
+String fields support regex matching via `re.search` (partial matches work by default, use `^`/`$` anchors for exact matches). Non-string fields use exact equality. Hyphens and underscores are interchangeable in field names (`app-id` and `app_id` both work). Invalid field names are caught at config load time.
+
+
+## Actions
+
+### `spawn-sh`
+
+Runs a shell command via `/bin/sh -c`. Supported on all events.
 
 ```kdl
-rules {
-    on "ConfigLoaded" {
-        match failed=true
-        spawn-sh "notify-send 'niri config reload failed'"
-    }
-}
+spawn-sh "notify-send 'Hello from veniri'"
 ```
+
+### `niri-cmd`
+
+Fires a niri action via IPC. Any action from the [niri IPC docs](https://docs.rs/niri-ipc/latest/niri_ipc/enum.Action.html) is supported.
+
+```kdl
+niri-cmd "focus-column-right"
+```
+
+With parameters (template `{field}` is resolved from the event):
+
+```kdl
+niri-cmd "move-window-to-floating" id="{id}"
+niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
+```
+
+### `apply-default-column-width`
+
+Applies the per-output column width from the `outputs` config block. Only supported on `VnrWindowChangedMonitor`. See [Features.md](Features.md) for details.
+
 
 ## Execution Model
 
@@ -121,6 +132,8 @@ rules {
 - `exclude` takes priority — if any exclude matches, the event is rejected
 - If an action fails (throws an exception), the error is logged and remaining actions still execute
 - Rules are stateless — each event is evaluated independently (for stateful multi-event patterns, see below)
+
+
 
 # Sequences
 
@@ -233,3 +246,5 @@ sequences {
 - The timeout starts when the first step matches
 - If the time between first and last step exceeds `within` seconds, the sequence resets
 - After a successful completion, the sequence immediately starts listening for the next match
+
+

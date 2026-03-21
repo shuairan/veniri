@@ -42,14 +42,13 @@ sequences {
 ## Configuration
 
 veniri is configured via a `config.kdl` file.
-A full example with all available options is at [docs/config.kdl](docs/config-example.kdl).
+A full example with all available options is at [docs/config-example.kdl](docs/config-example.kdl).
 
 For details see: [Configuration](docs/Configuration.md), [Rules & Sequences](docs/Rules.md), [Features](docs/Features.md).
 
 > _Note: breaking changes are possible until a stable release._
 
-All niri events are supported, plus additional veniri events like monitor switches and fullscreen detection. See the [full documentation](docs/Configuration.md) for available events, actions, filters, and [features](docs/Features.md).
-
+All niri events are supported, plus additional veniri events like monitor switches and fullscreen detection.
 ## Relationship with niri
 
 veniri fills gaps where niri doesn't (yet) offer built-in support. As niri evolves, some veniri features may become redundant — in that case they will be deprecated and eventually removed in favor of the native niri implementation. The goal is to complement niri, not to duplicate it.
