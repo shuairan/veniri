@@ -14,16 +14,16 @@ from niripy.events import (
 from reactivex import Subject
 from reactivex import operators as ops
 
-from veniri.eventstream.RuleEngine import RuleEngine
 from veniri.eventstream.functions import of_type
+from veniri.eventstream.RuleEngine import RuleEngine
 from veniri.logger import logger
 from veniri.StateTracker import StateTracker, WindowState
 from veniri.veniri_events import (
-    AnyEvent,
     VnrWindowChangedMonitor,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
 )
+
 
 class EventProcessor:
     def __init__(self, niri: Instance):
@@ -39,7 +39,7 @@ class EventProcessor:
         self._setup_state_pipelines()
         self._setup_pipelines()
 
-    def _init_state(self):
+    def _init_state(self) -> None:
         self.state.active_window = self.niri.get_focused_window()
         self.state.active_output = self.niri.get_focused_output()
         # all outputs
@@ -49,11 +49,11 @@ class EventProcessor:
         if self.state.active_window is not None:
             self.state.update_window_output(self.state.active_window.id, output)
 
-    def _setup_state_pipelines(self):
+    def _setup_state_pipelines(self) -> None:
         # Pipeline Windows*: update state
         self.events.pipe(
             of_type(WindowsChanged, WindowOpenedOrChanged, WindowClosed),
-            ops.map(lambda e: self.state.update_windows(e)),
+            ops.map(self.state.update_windows),
         ).subscribe(
             on_next=lambda window_ids: logger.info(f"State updated for windows: {window_ids}"),
             on_error=lambda e: logger.error(f"Error: {e}"),
@@ -77,14 +77,14 @@ class EventProcessor:
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
-    def _setup_pipelines(self):
+    def _setup_pipelines(self) -> None:
         # Pipeline: window events -> output changed detection
         self.events.pipe(
             of_type(WindowOpenedOrChanged),
             ops.map(lambda e: self._detect_monitor_switch(cast("WindowOpenedOrChanged", e))),
             ops.filter(lambda e: e is not None),
         ).subscribe(
-            on_next=lambda e: self.events.on_next(e),
+            on_next=self.events.on_next,
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
@@ -99,7 +99,7 @@ class EventProcessor:
             ops.map(lambda e: self._detect_fullscreen_switch(cast("WindowLayoutsChanged", e))),
             ops.filter(lambda e: e is not None),
         ).subscribe(
-            on_next=lambda e: self.events.on_next(e),
+            on_next=self.events.on_next,
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
@@ -134,7 +134,7 @@ class EventProcessor:
         #    on_error=lambda e: logger.error(f"Error: {e}")
         # )
 
-    def process_niri_event(self, event: NiriEvent):
+    def process_niri_event(self, event: NiriEvent) -> None:
         """Process NiriEvents"""
         try:
             logger.debug(f"Event: {event.name}")
@@ -142,7 +142,7 @@ class EventProcessor:
         except Exception as e:
             logger.error(f"Error processing event: {e}")
 
-    def _track_active_window(self, event: WindowFocusChanged):
+    def _track_active_window(self, event: WindowFocusChanged) -> int | None:
         """Track active window and safe to state"""
         try:
             if event.id is not None:

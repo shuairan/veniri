@@ -1,15 +1,20 @@
+import pathlib
+
 import kdl
+from kdl import Node
 
 from veniri.config.output_config import OutputsConfig
+from veniri.config.rule_config import EVENT_NAME_TO_TYPE, RuleConfig, SequenceRuleConfig, SequenceStep
+from veniri.logger import logger
 from veniri.rules.actions import Action
 from veniri.rules.filter import Filter
 from veniri.rules.registry import ACTION_REGISTRY, FILTER_REGISTRY
-from veniri.config.rule_config import RuleConfig, EVENT_NAME_TO_TYPE, SequenceRuleConfig, SequenceStep
 from veniri.veniri_events import AnyEvent
 
+
 class ConfigLoader:
-    def __init__(self, path="config.kdl"):
-        self.doc = kdl.parse(open(path).read())
+    def __init__(self, path: str = "config.kdl") -> None:
+        self.doc = kdl.parse(pathlib.Path(path).open(encoding="utf-8").read())
         self.outputs_config = self._parse_outputs_config()
         self.rules_config = self._parse_rules_config()
         self.sequence_rules_config = self._parse_sequence_rules()
@@ -22,9 +27,11 @@ class ConfigLoader:
             for output in outputs_node.getAll("output"):
                 name = output.args[0]
                 width_node = output.get("default-column-width")
-                assert width_node is not None, f"Missing 'default-column-width' for '{name}'"
+                if width_node is None:
+                    logger.warning(f"Missing 'default-column-width' for '{name}'")
                 proportion_node = width_node.get("proportion")
-                assert proportion_node is not None, f"Missing 'proportion' for '{name}'"
+                if proportion_node is None:
+                    logger.warning(f"Missing 'proportion' for '{name}'")
                 result[name] = proportion_node.args[0]
 
             return OutputsConfig.model_validate(
@@ -36,7 +43,8 @@ class ConfigLoader:
         rules = []
 
         rules_node = self.doc.get("rules")
-        assert rules_node is not None, "Missing 'rules' node in config"
+        if rules_node is None:
+            logger.warning(f"Missing 'rules' for '{rules_node}'")
 
         for rule in rules_node.getAll("on"):
             event_name = rule.args[0]
@@ -49,7 +57,8 @@ class ConfigLoader:
     def _parse_sequence_rules(self) -> list[SequenceRuleConfig]:
         rules = []
         rules_node = self.doc.get("rules")
-        assert rules_node is not None
+        if rules_node is None:
+            logger.warning(f"Missing 'rules' for '{rules_node}'")
 
         for node in rules_node.getAll("sequence"):
             within = float(node.props.get("within", 1.0))
@@ -68,22 +77,22 @@ class ConfigLoader:
             rules.append(SequenceRuleConfig(steps=steps, within_seconds=within, allow_gaps=allow_gaps, actions=actions))
         return rules
 
-    def _parse_single_action(self, node) -> Action:
-        action_cls = ACTION_REGISTRY[node.name]
+    def _parse_single_action(self, node: Node) -> Action:
+        action_cls = type(ACTION_REGISTRY[node.name])
         kwargs = {"params": dict(node.props)}
         if node.args:
             kwargs["cmd"] = node.args[0]
-        kwargs |= {k: getattr(self, k) for k in action_cls.model_fields.keys() if hasattr(self, k)}
+        kwargs |= {k: getattr(self, k) for k in action_cls.model_fields if hasattr(self, k)}
         return action_cls.model_validate(kwargs)
 
-    def _parse_actions(self, rule) -> list[Action]:
+    def _parse_actions(self, rule: Node) -> list[Action]:
         return [
             self._parse_single_action(node)
             for node in rule.nodes
             if node.name in ACTION_REGISTRY
         ]
 
-    def _parse_filters(self, rule) -> list[Filter]:
+    def _parse_filters(self, rule: Node) -> list[Filter]:
         filters = []
         for node in rule.nodes:
             if filtered := FILTER_REGISTRY.get(node.name):
@@ -91,8 +100,7 @@ class ConfigLoader:
                 filters.append(filtered.model_validate(kwargs))
         return filters
 
-
-    def _resolve_event_type(self, event_name) -> type[AnyEvent]:
+    def _resolve_event_type(self, event_name: str) -> type[AnyEvent]:
         event_type = EVENT_NAME_TO_TYPE.get(event_name)
         if event_type is None:
             raise ValueError(f"Unknown event '{event_name}', known: {list(EVENT_NAME_TO_TYPE.keys())}")

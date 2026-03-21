@@ -40,8 +40,8 @@ class RuleEngine:
         else:
             self._register_strict_sequence(rule)
 
-    def _register_strict_sequence(self, rule: SequenceRuleConfig):
-        def execute_all(buf):
+    def _register_strict_sequence(self, rule: SequenceRuleConfig) -> None:
+        def execute_all(buf) -> None:
             for a in rule.actions:
                 a.execute(buf[-1].value, self.niri)
 
@@ -55,13 +55,13 @@ class RuleEngine:
             on_error=lambda e: logger.error(f"Sequence rule error: {e}")
         )
 
-    def _make_matcher(self, steps: list[SequenceStep], within: float):
+    def _make_matcher(self, steps: list[SequenceStep], within: float) -> Callable[[list[Any]], bool]:
         def _match(buf: list) -> bool:
             events = [e.value for e in buf]
             elapsed = (buf[-1].timestamp - buf[0].timestamp).total_seconds()
             if elapsed > within:
                 return False
-            for e, step in zip(events, steps):
+            for e, step in zip(events, steps, strict=False):
                 if not isinstance(e, step.event_type):
                     return False
                 if not all(f.predicate(e, self.state) for f in step.filters):
@@ -110,7 +110,7 @@ class RuleEngine:
                     action.execute(event, self.niri)
 
                 new_step = current_step_idx + 1
-                new_collected = current_collected + [stamped]
+                new_collected = [*current_collected, stamped]
                 new_start_time = now if current_step_idx == 0 else current_start_time
                 is_done = new_step == len(rule.steps)
 

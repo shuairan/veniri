@@ -1,7 +1,9 @@
 from pathlib import Path
 from typing import Annotated
+
 import typer
 from rich.console import Console
+
 
 console = Console()
 
@@ -18,6 +20,7 @@ outputs {
 }
 """
 
+
 def init(
     config_path: Annotated[
         Path, typer.Option("--config", "-c", help="Path to config file")
@@ -25,7 +28,7 @@ def init(
     force: Annotated[
         bool, typer.Option("--force", "-f", help="Overwrite existing config")
     ] = False,
-):
+) -> None:
     """Create a default config file."""
     if config_path.exists() and not force:
         console.print(f"[yellow]Already exists:[/] {config_path}  (--force to overwrite)")

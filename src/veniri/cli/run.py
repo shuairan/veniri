@@ -19,7 +19,7 @@ def run(
     config_path: Annotated[
         Path, typer.Option("--config", "-c", help="Path to config file")
     ] = Path("config.kdl"),
-):
+) -> None:
     """Start the veniri daemon."""
     try:
         config = ConfigLoader(config_path)

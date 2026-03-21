@@ -1,9 +1,10 @@
 from dataclasses import dataclass
 from typing import cast
 
+from niripy.events import WindowClosed, WindowOpenedOrChanged, WindowsChanged
+from niripy.models import Output, Window
+
 from veniri.logger import logger
-from niripy.events import WindowsChanged, WindowOpenedOrChanged, WindowClosed, WindowFocusChanged, WorkspaceActivated
-from niripy.models import Window, Output
 
 
 @dataclass
@@ -13,7 +14,7 @@ class WindowState:
 
 
 class StateTracker:
-    def __init__(self):
+    def __init__(self) -> None:
         self.active_window: Window | None = None
         self.active_output: Output | None = None
         self.outputs: list[Output] = []
@@ -26,29 +27,29 @@ class StateTracker:
             self._window_states[window_id] = WindowState(output="unknown", is_fullscreen=False)
         return self._window_states[window_id]
 
-    def update_window_output(self, window_id: int, output: str):
+    def update_window_output(self, window_id: int, output: str) -> None:
         self.get_window_state(window_id).output = output
 
-    def update_window_fullscreen(self, window_id: int, is_fullscreen: bool):
+    def update_window_fullscreen(self, window_id: int, is_fullscreen: bool) -> None:
         self.get_window_state(window_id).is_fullscreen = is_fullscreen
 
-    def remove_window(self, window_id: int):
+    def remove_window(self, window_id: int) -> None:
         self._window_states.pop(window_id, None)
 
-    def update_windows(self, e: WindowsChanged | WindowOpenedOrChanged | WindowClosed):
+    def update_windows(self, e: WindowsChanged | WindowOpenedOrChanged | WindowClosed) -> list[int]:
         event_type = type(e)
         ids = []
         if event_type == WindowsChanged:
-            event = cast(WindowsChanged, e)
+            event = cast("WindowsChanged", e)
             self.windows = {win.id: win for win in event.windows}
             ids.extend(win.id for win in event.windows)
         elif event_type == WindowOpenedOrChanged:
-            event = cast(WindowOpenedOrChanged, e)
+            event = cast("WindowOpenedOrChanged", e)
             window = event.window
             self.windows[window.id] = window
             ids.append(window.id)
         elif event_type == WindowClosed:
-            event = cast(WindowClosed, e)
+            event = cast("WindowClosed", e)
             self.windows.pop(event.id, None)
             ids.append(event.id)
         else:
@@ -56,5 +57,5 @@ class StateTracker:
 
         return ids
 
-    def get_window(self, window_id):
+    def get_window(self, window_id: int) -> Window:
         return self.windows[window_id]

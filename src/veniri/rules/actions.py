@@ -1,5 +1,6 @@
 import json
 import subprocess
+from typing import Any
 
 from niripy import Instance
 from niripy.events import NiriEvent
@@ -8,9 +9,7 @@ from pydantic import BaseModel
 
 from veniri.config.output_config import OutputsConfig
 from veniri.rules.types import Action
-from veniri.veniri_events import AnyEvent, VnrWindowChangedMonitor, VeniriEvent
-
-from typing import Any
+from veniri.veniri_events import AnyEvent, VeniriEvent, VnrWindowChangedMonitor
 
 
 class ApplyDefaultColumnWidthAction(Action):
@@ -59,7 +58,7 @@ class NiriCmd(Action):
     def _get_attr(event: BaseModel, attr: str) -> Any:
         if hasattr(event, attr):
             return getattr(event, attr)
-        for field_name in type(event).model_fields.keys():
+        for field_name in type(event).model_fields:
             nested = getattr(event, field_name)
             if isinstance(nested, BaseModel) and hasattr(nested, attr):
                 return getattr(nested, attr)
