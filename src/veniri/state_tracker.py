@@ -30,7 +30,7 @@ class StateTracker:
     def update_window_output(self, window_id: int, output: str) -> None:
         self.get_window_state(window_id).output = output
 
-    def update_window_fullscreen(self, window_id: int, is_fullscreen: bool) -> None:
+    def update_window_fullscreen(self, window_id: int, *, is_fullscreen: bool) -> None:
         self.get_window_state(window_id).is_fullscreen = is_fullscreen
 
     def remove_window(self, window_id: int) -> None:

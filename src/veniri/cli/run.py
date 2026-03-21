@@ -8,7 +8,7 @@ from rich.panel import Panel
 
 from veniri.cli.init import init
 from veniri.config.config_loader import ConfigLoader
-from veniri.eventstream.EventProcessor import EventProcessor
+from veniri.eventstream.event_processor import EventProcessor
 from veniri.logger import logger
 
 
@@ -17,7 +17,7 @@ console = Console()
 
 def run(
     config_path: Annotated[
-        Path, typer.Option("--config", "-c", help="Path to config file")
+        Path, typer.Option("--config", "-c", help="Path to config file"),
     ] = Path("config.kdl"),
 ) -> None:
     """Start the veniri daemon."""
@@ -26,7 +26,7 @@ def run(
     except FileNotFoundError:
         console.print(f"[bold red]Config not found:[/] {config_path}")
         raise typer.Exit(1)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         console.print(f"[bold red]Failed to load config:[/] {e}")
         raise typer.Exit(1)
 

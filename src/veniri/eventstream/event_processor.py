@@ -15,9 +15,9 @@ from reactivex import Subject
 from reactivex import operators as ops
 
 from veniri.eventstream.functions import of_type
-from veniri.eventstream.RuleEngine import RuleEngine
+from veniri.eventstream.rule_engine import RuleEngine
 from veniri.logger import logger
-from veniri.StateTracker import StateTracker, WindowState
+from veniri.state_tracker import StateTracker, WindowState
 from veniri.veniri_events import (
     VnrWindowChangedMonitor,
     VnrWindowFullscreenClosed,
@@ -92,7 +92,7 @@ class EventProcessor:
         self.events.pipe(
             of_type(WindowLayoutsChanged),
             ops.debounce(
-                0.1
+                0.1,
             ),
             # debounce, WindowLayoutsChanged will be triggered multiple times
             # for fullscreen window switch to other monitor
@@ -139,7 +139,7 @@ class EventProcessor:
         try:
             logger.debug(f"Event: {event.name}")
             self.events.on_next(event)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(f"Error processing event: {e}")
 
     def _track_active_window(self, event: WindowFocusChanged) -> int | None:
@@ -151,7 +151,7 @@ class EventProcessor:
                 self.state.update_window_output(event.id, output)
             else:
                 self.state.active_window = None
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(f"Error tracking window: {e}")
         return event.id
 
@@ -161,7 +161,7 @@ class EventProcessor:
             output = self.niri.get_focused_output()
             self.state.active_output = output
             return output.name
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             logger.error(f"Error tracking monitor: {e}")
 
         return "unknown"
@@ -179,7 +179,7 @@ class EventProcessor:
         return None
 
     def _detect_fullscreen_switch(
-            self, event: WindowLayoutsChanged
+            self, event: WindowLayoutsChanged,
     ) -> VnrWindowFullscreenOpened | VnrWindowFullscreenClosed | None:
         """Detect if window has switched to fullscreen (or left fullscreen)"""
         active_window = self.state.active_window
@@ -191,10 +191,10 @@ class EventProcessor:
         was_fullscreen = self.state.get_window_state(active_window.id).is_fullscreen
 
         if layout and layout.window_size == output_size:
-            self.state.update_window_fullscreen(active_window.id, True)
+            self.state.update_window_fullscreen(active_window.id, is_fullscreen=True)
             return VnrWindowFullscreenOpened(window=active_window, output=active_output.name)
 
         if was_fullscreen and (not layout or layout.window_size != output_size):
-            self.state.update_window_fullscreen(active_window.id, False)
+            self.state.update_window_fullscreen(active_window.id, is_fullscreen=False)
             return VnrWindowFullscreenClosed(window=active_window, output=active_output.name)
         return None

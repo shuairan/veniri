@@ -14,7 +14,7 @@ def setup_logger(name: str = "veniri", level: int = logging.INFO) -> logging.Log
         handler.setLevel(level)
 
         formatter = logging.Formatter(
-            "%(asctime)s - %(name)s - %(levelname)s - %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
+            "%(asctime)s - %(name)s - %(levelname)s - %(message)s", datefmt="%Y-%m-%d %H:%M:%S",
         )
         handler.setFormatter(formatter)
 

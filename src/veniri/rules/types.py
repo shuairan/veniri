@@ -3,7 +3,7 @@ from abc import ABC, abstractmethod
 from niripy import Instance
 from pydantic import BaseModel, computed_field
 
-from veniri.StateTracker import StateTracker
+from veniri.state_tracker import StateTracker
 from veniri.veniri_events import AnyEvent
 
 

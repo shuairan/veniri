@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from veniri.logger import logger
 from veniri.rules.types import Filter
-from veniri.StateTracker import StateTracker
+from veniri.state_tracker import StateTracker
 from veniri.veniri_events import AnyEvent, VeniriEvent
 
 

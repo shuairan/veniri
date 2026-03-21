@@ -1,5 +1,5 @@
 import json
-import subprocess
+import subprocess  # noqa: S404
 from typing import Any
 
 from niripy import Instance
@@ -19,7 +19,8 @@ class ApplyDefaultColumnWidthAction(Action):
         return (VnrWindowChangedMonitor,)
 
     def execute(self, event: AnyEvent, niri: Instance) -> None:
-        assert isinstance(event, VnrWindowChangedMonitor)
+        if not isinstance(event, VnrWindowChangedMonitor):
+            return
         if self.outputs_config is None:
             return
         output_name = event.new_output
@@ -73,4 +74,4 @@ class SpawnSh(Action):
         return (NiriEvent, VeniriEvent)
 
     def execute(self, event: AnyEvent, niri: Instance) -> None:
-        subprocess.run(["/bin/sh", "-c", self.cmd], **self.params)
+        subprocess.run(["/bin/sh", "-c", self.cmd], check=False, **self.params)  # noqa: S603

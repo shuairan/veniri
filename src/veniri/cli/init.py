@@ -23,10 +23,10 @@ outputs {
 
 def init(
     config_path: Annotated[
-        Path, typer.Option("--config", "-c", help="Path to config file")
+        Path, typer.Option("--config", "-c", help="Path to config file"),
     ] = Path("config.kdl"),
-    force: Annotated[
-        bool, typer.Option("--force", "-f", help="Overwrite existing config")
+    force: Annotated[  # noqa: FBT002
+        bool, typer.Option("--force", "-f", help="Overwrite existing config"),
     ] = False,
 ) -> None:
     """Create a default config file."""

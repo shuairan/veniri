@@ -9,7 +9,7 @@ from reactivex import operators as ops
 from veniri.config.rule_config import RuleConfig, SequenceRuleConfig, SequenceStep
 from veniri.eventstream.functions import of_type
 from veniri.logger import logger
-from veniri.StateTracker import StateTracker
+from veniri.state_tracker import StateTracker
 from veniri.veniri_events import (
     AnyEvent,
 )
@@ -31,7 +31,7 @@ class RuleEngine:
                 action.execute(event, self.niri)
 
         self.events.pipe(of_type(rule.event_type), *filter_ops).subscribe(
-            on_next=execute_all, on_error=lambda e: logger.error(f"Rule error: {e}")
+            on_next=execute_all, on_error=lambda e: logger.error(f"Rule error: {e}"),
         )
 
     def register_sequence_rule(self, rule: SequenceRuleConfig) -> None:
@@ -52,7 +52,7 @@ class RuleEngine:
             ops.filter(self._make_matcher(rule.steps, rule.within_seconds)),
         ).subscribe(
             on_next=execute_all,
-            on_error=lambda e: logger.error(f"Sequence rule error: {e}")
+            on_error=lambda e: logger.error(f"Sequence rule error: {e}"),
         )
 
     def _make_matcher(self, steps: list[SequenceStep], within: float) -> Callable[[list[Any]], bool]:

@@ -1,9 +1,7 @@
 import pathlib
-from typing import Type
 
 import kdl
 from kdl import Node
-from pydantic import BaseModel
 
 from veniri.config.output_config import OutputsConfig
 from veniri.config.rule_config import EVENT_NAME_TO_TYPE, RuleConfig, SequenceRuleConfig, SequenceStep
@@ -38,7 +36,7 @@ class ConfigLoader:
                 result[name] = proportion_node.args[0]
 
             return OutputsConfig.model_validate(
-                {name: {"default_column_width": proportion} for name, proportion in result.items()}
+                {name: {"default_column_width": proportion} for name, proportion in result.items()},
             )
         return None
 

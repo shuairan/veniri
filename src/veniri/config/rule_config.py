@@ -21,7 +21,7 @@ class RuleConfig(BaseModel):
                 supported = [t.__name__ for t in action.supported_events()]
                 raise ValueError(
                     f"Action '{action.name}' does not support event "
-                    f"'{self.event_type.__name__}'. Supported: {supported}"
+                    f"'{self.event_type.__name__}'. Supported: {supported}",
                 )
 
         for f in self.filters:
@@ -29,7 +29,7 @@ class RuleConfig(BaseModel):
                 supported = [t.__name__ for t in f.supported_events()]
                 raise ValueError(
                     f"Filter '{f.name}' does not support event "
-                    f"'{self.event_type.__name__}'. Supported: {supported}"
+                    f"'{self.event_type.__name__}'. Supported: {supported}",
                 )
         return self
 
