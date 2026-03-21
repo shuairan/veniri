@@ -1,6 +1,7 @@
 import kdl
 import pytest
 
+from veniri.config.config_loader import ConfigLoader
 from veniri.config.kdl_transformer import transform_kdl_document
 from veniri.config.output_config import OutputsConfig
 from veniri.config.rule_config import (
@@ -295,3 +296,101 @@ class TestSequenceRuleConfigFromDict:
         assert seq.actions[0].cmd == "done"
         assert seq.within_seconds == 5.0
         assert seq.allow_gaps is True
+
+
+# ===========================================================================
+# ConfigLoader  (integration: file → fully resolved config)
+# ===========================================================================
+
+class TestConfigLoader:
+    def test_loads_full_config(self, tmp_path):
+        cfg = tmp_path / "config.kdl"
+        cfg.write_text("""\
+rules {
+    on "VnrWindowChangedMonitor" {
+        apply-default-column-width
+    }
+    on "VnrWindowFullscreenOpened" {
+        match output="DP-1"
+        spawn-sh "notify-send hi"
+    }
+}
+sequences {
+    sequence within=5 allow-gaps=true {
+        on "VnrWindowFullscreenOpened" {
+            spawn-sh "notify-send step"
+        }
+        spawn-sh "notify-send done"
+    }
+}
+outputs {
+    output "DP-1" {
+        default-column-width { proportion 0.5; }
+    }
+}
+""")
+        config = ConfigLoader(cfg)
+
+        assert config.outputs_config is not None
+        assert config.outputs_config["DP-1"].default_column_width == 0.5
+
+        assert len(config.rules_config) == 2
+        assert config.rules_config[0].event_type is VnrWindowChangedMonitor
+        assert isinstance(config.rules_config[0].actions[0], ApplyDefaultColumnWidthAction)
+        # outputs_config was injected into the action
+        assert config.rules_config[0].actions[0].outputs_config is config.outputs_config
+        assert isinstance(config.rules_config[1].filters[0], ParamMatcher)
+
+        assert len(config.sequence_rules_config) == 1
+        seq = config.sequence_rules_config[0]
+        assert seq.within_seconds == 5.0
+        assert seq.allow_gaps is True
+        assert len(seq.steps) == 1
+        assert seq.steps[0].event_type is VnrWindowFullscreenOpened
+        assert len(seq.actions) == 1
+
+    def test_no_outputs(self, tmp_path):
+        cfg = tmp_path / "config.kdl"
+        cfg.write_text("""\
+rules {
+    on "VnrWindowFullscreenOpened" {
+        spawn-sh "echo"
+    }
+}
+""")
+        config = ConfigLoader(cfg)
+        assert config.outputs_config is None
+        assert len(config.rules_config) == 1
+        assert config.sequence_rules_config == []
+
+    def test_empty_config(self, tmp_path):
+        cfg = tmp_path / "config.kdl"
+        cfg.write_text("\n")
+        config = ConfigLoader(cfg)
+        assert config.outputs_config is None
+        assert config.rules_config == []
+        assert config.sequence_rules_config == []
+
+    def test_missing_file_raises(self, tmp_path):
+        with pytest.raises(FileNotFoundError):
+            ConfigLoader(tmp_path / "nonexistent.kdl")
+
+    def test_outputs_config_injected_into_action(self, tmp_path):
+        cfg = tmp_path / "config.kdl"
+        cfg.write_text("""\
+rules {
+    on "VnrWindowChangedMonitor" {
+        apply-default-column-width
+    }
+}
+outputs {
+    output "DP-2" {
+        default-column-width { proportion 0.7; }
+    }
+}
+""")
+        config = ConfigLoader(cfg)
+        action = config.rules_config[0].actions[0]
+        assert isinstance(action, ApplyDefaultColumnWidthAction)
+        assert action.outputs_config is not None
+        assert action.outputs_config["DP-2"].default_column_width == 0.7
