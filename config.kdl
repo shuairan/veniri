@@ -7,15 +7,17 @@ rules {
     }
 
     on "VnrWindowFullscreenOpened" {
-        match output="DP-1" foo=r#"^floating-terminal$"#
-        //match app-id="steam"
-        spawn-sh "qs -c noctalia-shell ipc call notifications enableDND"
+        match output="DP-1" app-id="firefox"
+        spawn-sh "notify-send Fullscreen!"
     }
 
-    // currently "fullscreen close" will not be emitted when fullscreened window quits!
-    on "VnrWindowFullscreenClosed" {
-        match output="DP-1"
-        //match app-id="steam"
+
+    on "VnrWindowFullscreenOpened" {
+        match app-id="steam"
+        spawn-sh "qs -c noctalia-shell ipc call notifications enableDND"
+    }
+    on "VnrWindowFullscreenClosed" {  // currently "fullscreen close" will not be emitted when fullscreened window closes!
+        match app-id="steam"
         spawn-sh "qs -c noctalia-shell ipc call notifications disableDND"
     }
 
@@ -39,7 +41,7 @@ rules {
 
 // sequences are multi event matchers, actions fire when all steps matched within the timeframe
 sequences {
-    /-sequence within=0.1 {
+    sequence within=0.1 {
         on "WindowOpenedOrChanged" { match app_id="firefox"; }
         on "WindowOpenedOrChanged" { match title=r"^.*:\s\(Bitwarden\s.*\)\s*-\s*.*—\s*Mozilla Firefox$$"; }
         niri-cmd "move-window-to-floating" id="{id}"

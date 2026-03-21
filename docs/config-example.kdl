@@ -7,15 +7,14 @@ rules {
         apply-default-column-width
     }
 
-    // React to niri events with filters and shell commands
     on "VnrWindowFullscreenOpened" {
-        match output="DP-1"
-        spawn-sh "notify-send 'Fullscreen on DP-1'"
+        match app-id="steam"
+        spawn-sh "qs -c noctalia-shell ipc call notifications enableDND"
     }
-
+    // currently "fullscreen close" will not be emitted when fullscreened window quits!
     on "VnrWindowFullscreenClosed" {
-        match output="DP-1"
-        spawn-sh "notify-send 'Left fullscreen on DP-1'"
+        match app-id="steam"
+        spawn-sh "qs -c noctalia-shell ipc call notifications disableDND"
     }
 
     // Match window properties with regex, execute niri IPC actions
@@ -23,6 +22,13 @@ rules {
         match app-id=r#"^com.mitchellh.ghostty$"# title="float"
         spawn-sh "notify-send 'ghostty float'"
         niri-cmd "move-window-to-floating" id="{id}"
+    }
+
+    // Exclude: match all firefox windows except private browsing
+    on "WindowOpenedOrChanged" {
+        match app-id="firefox"
+        exclude title="Private Browsing"
+        spawn-sh "notify-send 'firefox window (not private)'"
     }
 
     // React to niri config reload failures
@@ -42,7 +48,7 @@ sequences {
         niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
     }
 
-    // Loose: track fullscreen toggle within 10s (gaps allowed)
+    // Loose: track fullscreen toggle within 10s (gaps allowed) and custom actions for each sequence step
     sequence within=10 allow-gaps=true {
         on "VnrWindowFullscreenOpened" {
             match app_id="vivaldi.*";

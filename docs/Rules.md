@@ -67,9 +67,36 @@ String fields are matched using regex (`re.search`), so partial matches work:
 ```kdl
 rules {
     on "WindowOpenedOrChanged" {
-        match app-id="firefox"          // matches "org.mozilla.firefox"
-        match title=r"^Private Browsing" // anchored regex
+        match app-id="firefox" title=r"^Private Browsing"
         spawn-sh "echo private browsing window"
+    }
+}
+```
+
+### Multiple match directives (OR)
+
+Multiple `match` directives are OR-combined — any one matching is enough:
+
+```kdl
+rules {
+    on "VnrWindowFullscreenOpened" {
+        match output="DP-1"
+        match output="DP-2"
+        spawn-sh "notify-send 'Fullscreen on main displays'"
+    }
+}
+```
+
+### Exclude
+
+`exclude` directives reject events. They take priority over `match` — if any exclude matches, the event is rejected:
+
+```kdl
+rules {
+    on "WindowOpenedOrChanged" {
+        match app-id="firefox"
+        exclude title="Private Browsing"
+        spawn-sh "echo firefox (not private)"
     }
 }
 ```
@@ -88,10 +115,12 @@ rules {
 ## Execution Model
 
 - Each rule subscribes independently to the event stream
-- Filters are evaluated before any action fires
-- Multiple `match` filters in a single rule are AND-combined
+- Filters (`match`/`exclude`) are evaluated before any action fires
+- Multiple `match` directives in a single rule are OR-combined (any must match)
+- Multiple fields within a single `match` are AND-combined (all must match)
+- `exclude` takes priority — if any exclude matches, the event is rejected
 - If an action fails (throws an exception), the error is logged and remaining actions still execute
-- Rules are stateless — each event is evaluated independently (for stateful multi-event patterns, see [Sequences.md](Sequences.md))
+- Rules are stateless — each event is evaluated independently (for stateful multi-event patterns, see below)
 
 # Sequences
 

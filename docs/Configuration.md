@@ -4,7 +4,7 @@ veniri is configured via a `config.kdl` file ([KDL format](https://kdl.dev/), in
 
 > _Note: breaking changes are possible until a stable release._
 
-A complete example can be found in [config.kdl](config.kdl).
+A complete example can be found in [config-example.kdl](config-example.kdl).
 
 ## Overview
 
@@ -76,25 +76,55 @@ Common examples:
 
 veniri emits additional higher-level events derived from niri's event stream:
 
-#### `VnrWindowChangedMonitor`
-Fired when a window moves to a different output.
-
-| Field | Type | Description |
+| Event | Fields | Description |
 |---|---|---|
-| `window_id` | `int` | ID of the window |
-| `old_output` | `str` | Output the window moved from |
-| `new_output` | `str` | Output the window moved to |
+| `VnrWindowChangedMonitor` | `window`, `old_output`, `new_output` | Window moved to a different output |
+| `VnrWindowFullscreenOpened` | `window`, `output` | Window entered fullscreen |
+| `VnrWindowFullscreenClosed` | `window`, `output` | Window left fullscreen |
 
-#### `VnrWindowFullscreenOpened`
-Fired when a window enters fullscreen.
+The `window` field is a niri [Window](https://docs.rs/niri-ipc/latest/niri_ipc/struct.Window.html) object — its sub-fields (`id`, `app-id`, `title`, etc.) can be used in `match`/`exclude` directives.
 
-| Field | Type | Description |
-|---|---|---|
-| `window` | `Window` | The window object (see [niri_ipc::Window](https://docs.rs/niri-ipc/latest/niri_ipc/struct.Window.html)) |
-| `output` | `str` | Output the window is on |
+## Filters
 
-#### `VnrWindowFullscreenClosed`
-Fired when a window leaves fullscreen. Same fields as `VnrWindowFullscreenOpened`.
+Rules and sequence steps support `match` and `exclude` directives to control which events trigger actions. The semantics follow niri's window rules.
+
+### `match`
+
+Includes events where the given fields match. Multiple fields in a single `match` are AND-combined:
+
+```kdl
+match app-id="firefox" title="YouTube"
+// → matches only if BOTH app-id and title match
+```
+
+Multiple `match` directives are OR-combined — any one matching is enough:
+
+```kdl
+on "VnrWindowFullscreenOpened" {
+    match output="DP-1"
+    match output="DP-2"
+    // → matches fullscreen on DP-1 OR DP-2
+    spawn-sh "notify-send 'Fullscreen on main displays'"
+}
+```
+
+If no `match` directives are present, all events of the given type are accepted.
+
+### `exclude`
+
+Rejects events where the given fields match. Excludes take priority over matches — if any `exclude` matches, the event is rejected regardless of `match` directives:
+
+```kdl
+on "WindowOpenedOrChanged" {
+    match app-id="firefox"
+    exclude title="Private Browsing"
+    // → matches firefox windows, but NOT private browsing windows
+    spawn-sh "echo matched"
+}
+```
+
+String fields support regex matching via `re.search` (partial matches work by default, use `^`/`$` anchors for exact matches). Non-string fields use exact equality. Hyphens and underscores are interchangeable in field names (`app-id` and `app_id` both work). Invalid field names are caught at config load time.
+
 
 ## Actions
 
@@ -125,31 +155,3 @@ niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
 
 Applies the per-output column width from the `outputs` config block. Only supported on `VnrWindowChangedMonitor`. See [Features.md](Features.md) for details.
 
-## Filters
-
-### `match`
-
-Matches event fields against values. String fields use regex matching, other fields use equality.
-
-```kdl
-on "WindowOpenedOrChanged" {
-    match app-id="org.mozilla.firefox"
-    spawn-sh "echo matched"
-}
-```
-
-Multiple fields in a single `match` are AND-combined:
-
-```kdl
-match app-id="firefox" title="YouTube"
-```
-
-Field names depend on the event type. For niri events, window-level fields (`app-id`, `title`, etc.) are automatically resolved from the `window` object. Use hyphens or underscores interchangeably (`app-id` and `app_id` both work).
-
-## Output Names
-
-Output names must match the connector name as reported by niri:
-
-```sh
-niri msg --json outputs | jq 'keys'
-```

@@ -1,6 +1,9 @@
 # Features
 
+Features are custom actions which can be applied for specific event types.
+
 ## apply-default-column-width
+Supported event: `VnrWindowChangedMonitor`
 
 Automatically sets the column width when a window moves between outputs — so windows adapt to each monitor's preferred layout.
 
@@ -33,8 +36,14 @@ rules {
 
 `proportion` is a float from 0.0 to 1.0, matching niri's `default-column-width` setting. In this example, windows moved to DP-1 become full-width, while windows on DP-2 take half the screen.
 
+Output names must match the connector name as reported by niri:
+
+```sh
+niri msg --json outputs | jq 'keys'
+```
+
+
 ### Notes
 
-- This action only supports the `VnrWindowChangedMonitor` event
 - If the target output has no entry in `outputs`, the action does nothing (no error)
-- The output names must match exactly what niri reports (check with `niri msg --json outputs | jq 'keys'`)
+- In future the outputs config may be read directly from niri configuration
