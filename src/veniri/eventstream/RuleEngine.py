@@ -41,7 +41,7 @@ class RuleEngine:
             self._register_strict_sequence(rule)
 
     def _register_strict_sequence(self, rule: SequenceRuleConfig) -> None:
-        def execute_all(buf) -> None:
+        def execute_all(buf: list[Any]) -> None:
             for a in rule.actions:
                 a.execute(buf[-1].value, self.niri)
 

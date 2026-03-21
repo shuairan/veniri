@@ -14,10 +14,11 @@ from veniri.veniri_events import AnyEvent
 
 class ConfigLoader:
     def __init__(self, path: str = "config.kdl") -> None:
-        self.doc = kdl.parse(pathlib.Path(path).open(encoding="utf-8").read())
-        self.outputs_config = self._parse_outputs_config()
-        self.rules_config = self._parse_rules_config()
-        self.sequence_rules_config = self._parse_sequence_rules()
+        with pathlib.Path(path).open("r", encoding="utf-8") as f:
+            self.doc = kdl.parse(f.read())
+            self.outputs_config = self._parse_outputs_config()
+            self.rules_config = self._parse_rules_config()
+            self.sequence_rules_config = self._parse_sequence_rules()
 
     def _parse_outputs_config(self) -> OutputsConfig | None:
         result = {}
