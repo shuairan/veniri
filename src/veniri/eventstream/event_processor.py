@@ -1,23 +1,18 @@
 from datetime import timedelta
-from typing import cast
 
 from niripy import Instance
 from niripy.events import (
     NiriEvent,
-    WindowClosed,
-    WindowFocusChanged,
-    WindowLayoutsChanged,
     WindowOpenedOrChanged,
-    WindowsChanged,
-    WorkspaceActivated,
 )
 from reactivex import Subject
 from reactivex import operators as ops
 
+from veniri.eventstream.event_enricher import EventEnricher
 from veniri.eventstream.functions import of_type
 from veniri.eventstream.rule_engine import RuleEngine
 from veniri.logger import logger
-from veniri.state_tracker import StateTracker, WindowState
+from veniri.state_tracker import StateTracker
 from veniri.veniri_events import (
     VnrWindowChangedMonitor,
     VnrWindowFullscreenClosed,
@@ -30,92 +25,34 @@ class EventProcessor:
         self.niri = niri
         self.state = StateTracker()
         self.events: Subject = Subject()
+
+        self._init_state()
+        self.enricher = EventEnricher(niri, self.events, self.state)
         self.rules = RuleEngine(niri, self.events, self.state)
 
-        # State tracking
-        self.window_state: dict[int, WindowState] = {}
-        self._init_state()
-
-        self._setup_state_pipelines()
-        self._setup_pipelines()
+        self._setup_logging_pipelines()
 
     def _init_state(self) -> None:
-        self.state.active_window = self.niri.get_focused_window()
-        self.state.active_output = self.niri.get_focused_output()
-        # all outputs
         self.state.outputs = self.niri.get_outputs()
-        # active window state (with output)
-        output = self.state.active_output.name
-        if self.state.active_window is not None:
-            self.state.update_window_output(self.state.active_window.id, output)
+        window = self.niri.get_focused_window()
+        output = self.niri.get_focused_output()
+        self.state.track_focused_window(window, output)
 
-    def _setup_state_pipelines(self) -> None:
-        # Pipeline Windows*: update state
-        self.events.pipe(
-            of_type(WindowsChanged, WindowOpenedOrChanged, WindowClosed),
-            ops.map(self.state.update_windows),
-        ).subscribe(
-            on_next=lambda window_ids: logger.info(f"State updated for windows: {window_ids}"),
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
+    # --- Logging / diagnostic pipelines ---
 
-        # Pipeline: Workspace activated -> active window tracking
-        self.events.pipe(
-            of_type(WindowFocusChanged),
-            ops.map(lambda e: self._track_active_window(cast("WindowFocusChanged", e))),
-        ).subscribe(
-            on_next=lambda window: logger.info(f"Active window: {window}"),
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
-
-        # Pipeline: Workspace activated -> active output tracking
-        self.events.pipe(
-            of_type(WorkspaceActivated),
-            ops.map(lambda e: self._track_active_output(cast("WorkspaceActivated", e))),
-        ).subscribe(
-            on_next=lambda monitor: logger.info(f"Active monitor: {monitor}"),
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
-
-    def _setup_pipelines(self) -> None:
-        # Pipeline: window events -> output changed detection
-        self.events.pipe(
-            of_type(WindowOpenedOrChanged),
-            ops.map(lambda e: self._detect_monitor_switch(cast("WindowOpenedOrChanged", e))),
-            ops.filter(lambda e: e is not None),
-        ).subscribe(
-            on_next=self.events.on_next,
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
-
-        # Pipeline: window events -> fullscreen detection
-        self.events.pipe(
-            of_type(WindowLayoutsChanged),
-            ops.debounce(
-                0.1,
-            ),
-            # debounce, WindowLayoutsChanged will be triggered multiple times
-            # for fullscreen window switch to other monitor
-            ops.map(lambda e: self._detect_fullscreen_switch(cast("WindowLayoutsChanged", e))),
-            ops.filter(lambda e: e is not None),
-        ).subscribe(
-            on_next=self.events.on_next,
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
-
-        # Print infos
+    def _setup_logging_pipelines(self) -> None:
         self.events.pipe(
             ops.filter(lambda e: isinstance(e, VnrWindowChangedMonitor)),
         ).subscribe(
             on_next=lambda e: logger.info(f"Output switched from {e.old_output} to {e.new_output}"),
         )
+
         self.events.pipe(
-            ops.filter(lambda e: isinstance(e, VnrWindowFullscreenOpened) | isinstance(e, VnrWindowFullscreenClosed)),
+            ops.filter(lambda e: isinstance(e, (VnrWindowFullscreenOpened, VnrWindowFullscreenClosed))),
         ).subscribe(
             on_next=lambda e: logger.info(f"{e.__class__.__name__} = {e.window.id} in {e.output}"),
         )
 
-        # Burst detection test
         self.events.pipe(
             of_type(WindowOpenedOrChanged),
             ops.buffer_with_time(timespan=timedelta(seconds=1)),
@@ -125,76 +62,11 @@ class EventProcessor:
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
-        # Pipeline 4: Debounce - nur letzte Änderung innerhalb 500ms
-        # self.events.pipe(
-        #    ops.filter(lambda e: isinstance(e, WindowOpenedOrChanged)),
-        #    ops.debounce(0.5),  # 500ms debounce
-        # ).subscribe(
-        #    on_next=lambda e: logger.info(f"Stable window state: {e.window.title}"),
-        #    on_error=lambda e: logger.error(f"Error: {e}")
-        # )
+    # --- Public API ---
 
     def process_niri_event(self, event: NiriEvent) -> None:
-        """Process NiriEvents"""
         try:
             logger.debug(f"Event: {event.name}")
             self.events.on_next(event)
         except Exception as e:  # noqa: BLE001
             logger.error(f"Error processing event: {e}")
-
-    def _track_active_window(self, event: WindowFocusChanged) -> int | None:
-        """Track active window and safe to state"""
-        try:
-            if event.id is not None:
-                self.state.active_window = self.niri.get_focused_window()
-                output = self.niri.get_focused_output().name
-                self.state.update_window_output(event.id, output)
-            else:
-                self.state.active_window = None
-        except Exception as e:  # noqa: BLE001
-            logger.error(f"Error tracking window: {e}")
-        return event.id
-
-    def _track_active_output(self, event: WorkspaceActivated) -> str:
-        """Workspace activated -> get output"""
-        try:
-            output = self.niri.get_focused_output()
-            self.state.active_output = output
-            return output.name
-        except Exception as e:  # noqa: BLE001
-            logger.error(f"Error tracking monitor: {e}")
-
-        return "unknown"
-
-    def _detect_monitor_switch(self, event: WindowOpenedOrChanged) -> VnrWindowChangedMonitor | None:
-        """Detect if window has changed output"""
-        window_id = event.window.id
-        current_output = self.niri.get_focused_output().name
-
-        old_output = self.state.get_window_state(window_id).output
-        self.state.update_window_output(window_id, current_output)
-
-        if old_output and old_output != current_output:
-            return VnrWindowChangedMonitor(window_id=window_id, old_output=old_output, new_output=current_output)
-        return None
-
-    def _detect_fullscreen_switch(
-            self, event: WindowLayoutsChanged,
-    ) -> VnrWindowFullscreenOpened | VnrWindowFullscreenClosed | None:
-        """Detect if window has switched to fullscreen (or left fullscreen)"""
-        active_window = self.state.active_window
-        active_output = self.state.active_output
-        if not active_window or not active_output or not active_output.logical:
-            return None
-        layout = next((layout for wid, layout in event.changes if wid == active_window.id), None)
-        output_size = (active_output.logical.width, active_output.logical.height)
-        was_fullscreen = self.state.get_window_state(active_window.id).is_fullscreen
-
-        if layout and layout.window_size == output_size:
-            self.state.update_window_fullscreen(active_window.id, is_fullscreen=True)
-            return VnrWindowFullscreenOpened(window=active_window, output=active_output.name)
-
-        if was_fullscreen and (not layout or layout.window_size != output_size):
-            self.state.update_window_fullscreen(active_window.id, is_fullscreen=False)
-            return VnrWindowFullscreenClosed(window=active_window, output=active_output.name)
-        return None
