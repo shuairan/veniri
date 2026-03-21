@@ -7,7 +7,7 @@ from reactivex import Observable, Subject
 from reactivex import operators as ops
 
 from veniri.config.rule_config import RuleConfig, SequenceRuleConfig, SequenceStep
-from veniri.eventstream.EventProcessor import of_type
+from veniri.eventstream.functions import of_type
 from veniri.logger import logger
 from veniri.StateTracker import StateTracker
 from veniri.veniri_events import (

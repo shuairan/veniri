@@ -1,4 +1,3 @@
-from dataclasses import dataclass
 from datetime import timedelta
 from typing import cast
 
@@ -16,42 +15,15 @@ from reactivex import Subject
 from reactivex import operators as ops
 
 from veniri.eventstream.RuleEngine import RuleEngine
+from veniri.eventstream.functions import of_type
 from veniri.logger import logger
-from veniri.StateTracker import StateTracker
+from veniri.StateTracker import StateTracker, WindowState
 from veniri.veniri_events import (
     AnyEvent,
     VnrWindowChangedMonitor,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
 )
-
-
-# Helper Functions
-def of_type(*event_types: type[AnyEvent]):
-    return ops.filter(lambda e: isinstance(e, event_types))
-
-
-def with_app_id(app_id: str):
-    return ops.filter(lambda e: hasattr(e, "window") and e.window.app_id == app_id)
-
-
-def with_title_containing(text: str):
-    return ops.filter(lambda e: hasattr(e, "window") and text in e.window.title)
-
-
-def is_focused():
-    return ops.filter(lambda e: hasattr(e, "window") and e.window.is_focused)
-
-
-def on_workspace(workspace_id: int):
-    return ops.filter(lambda e: hasattr(e, "window") and e.window.workspace_id == workspace_id)
-
-
-@dataclass
-class WindowState:
-    output: str
-    is_fullscreen: bool
-
 
 class EventProcessor:
     def __init__(self, niri: Instance):
@@ -122,7 +94,8 @@ class EventProcessor:
             ops.debounce(
                 0.1
             ),
-            # debounce, WindowLayoutsChanged will be triggered multiple times for fullscreen window switch to other monitor
+            # debounce, WindowLayoutsChanged will be triggered multiple times
+            # for fullscreen window switch to other monitor
             ops.map(lambda e: self._detect_fullscreen_switch(cast("WindowLayoutsChanged", e))),
             ops.filter(lambda e: e is not None),
         ).subscribe(
@@ -215,11 +188,13 @@ class EventProcessor:
             return None
         layout = next((layout for wid, layout in event.changes if wid == active_window.id), None)
         output_size = (active_output.logical.width, active_output.logical.height)
-        if layout:
-            if layout.window_size == output_size:
-                self.state.update_window_fullscreen(active_window.id, True)
-                return VnrWindowFullscreenOpened(window=active_window, output=active_output.name)
-            if self.state.get_window_state(active_window.id).is_fullscreen:
-                self.state.update_window_fullscreen(active_window.id, False)
-                return VnrWindowFullscreenClosed(window=active_window, output=active_output.name)
+        was_fullscreen = self.state.get_window_state(active_window.id).is_fullscreen
+
+        if layout and layout.window_size == output_size:
+            self.state.update_window_fullscreen(active_window.id, True)
+            return VnrWindowFullscreenOpened(window=active_window, output=active_output.name)
+
+        if was_fullscreen and (not layout or layout.window_size != output_size):
+            self.state.update_window_fullscreen(active_window.id, False)
+            return VnrWindowFullscreenClosed(window=active_window, output=active_output.name)
         return None
