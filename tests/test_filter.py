@@ -1,6 +1,5 @@
 from typing import Optional
 
-import pytest
 from pydantic import BaseModel
 
 from veniri.rules.filter import ParamMatcher, _is_string_annotation
@@ -43,7 +42,7 @@ class TestIsStringAnnotation:
         assert _is_string_annotation(str | None) is True
 
     def test_optional_str(self):
-        assert _is_string_annotation(Optional[str]) is True
+        assert _is_string_annotation(Optional[str]) is True  # noqa: UP045
 
     def test_int(self):
         assert _is_string_annotation(int) is False
