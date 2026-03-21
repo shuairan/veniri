@@ -9,5 +9,6 @@ ACTION_REGISTRY: dict[str, type[Action]] = {
 }
 
 FILTER_REGISTRY: dict[str, type[Filter]] = {
-    "match": ParamMatcher
+    "match": ParamMatcher,
+
 }

@@ -1,7 +1,9 @@
 import pathlib
+from typing import Type
 
 import kdl
 from kdl import Node
+from pydantic import BaseModel
 
 from veniri.config.output_config import OutputsConfig
 from veniri.config.rule_config import EVENT_NAME_TO_TYPE, RuleConfig, SequenceRuleConfig, SequenceStep
@@ -13,7 +15,7 @@ from veniri.veniri_events import AnyEvent
 
 
 class ConfigLoader:
-    def __init__(self, path: str = "config.kdl") -> None:
+    def __init__(self, path: pathlib.Path) -> None:
         with pathlib.Path(path).open("r", encoding="utf-8") as f:
             self.doc = kdl.parse(f.read())
             self.outputs_config = self._parse_outputs_config()
@@ -79,7 +81,7 @@ class ConfigLoader:
         return rules
 
     def _parse_single_action(self, node: Node) -> Action:
-        action_cls = type(ACTION_REGISTRY[node.name])
+        action_cls: type[Action] = ACTION_REGISTRY[node.name]
         kwargs = {"params": dict(node.props)}
         if node.args:
             kwargs["cmd"] = node.args[0]

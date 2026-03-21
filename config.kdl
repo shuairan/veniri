@@ -6,6 +6,19 @@ rules {
         apply-default-column-width
     }
 
+    on "VnrWindowFullscreenOpened" {
+        match output="DP-1" foo=r#"^floating-terminal$"#
+        //match app-id="steam"
+        spawn-sh "qs -c noctalia-shell ipc call notifications enableDND"
+    }
+
+    // currently "fullscreen close" will not be emitted when fullscreened window quits!
+    on "VnrWindowFullscreenClosed" {
+        match output="DP-1"
+        //match app-id="steam"
+        spawn-sh "qs -c noctalia-shell ipc call notifications disableDND"
+    }
+
     // example niri event
     /- on "WorkspaceActivated" {
         niri-cmd "spawn-sh" command="notify-send Workspace activated!"
@@ -52,6 +65,7 @@ rules {
         }
         spawn-sh "notify-send 'vivaldi within 10s fullscreen toggled'"
     }
+
 
     on "ConfigLoaded" {
         match failed=true

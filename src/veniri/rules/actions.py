@@ -73,4 +73,4 @@ class SpawnSh(Action):
         return (NiriEvent, VeniriEvent)
 
     def execute(self, event: AnyEvent, niri: Instance) -> None:
-        subprocess.run(["sh", "-c", self.cmd], **self.params)
+        subprocess.run(["/bin/sh", "-c", self.cmd], **self.params)

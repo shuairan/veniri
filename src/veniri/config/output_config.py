@@ -1,3 +1,5 @@
+from typing import Iterator
+
 from pydantic import BaseModel, RootModel
 
 
@@ -12,7 +14,7 @@ class OutputsConfig(RootModel[dict[str, OutputConfig]]):
     def get(self, output_name: str) -> OutputConfig | None:
         return self.root.get(output_name)
 
-    def __iter__(self) -> iter[OutputConfig]:
+    def __iter__(self) -> Iterator[str]:
         return iter(self.root)
 
     def items(self):
