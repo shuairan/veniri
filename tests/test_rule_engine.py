@@ -1,10 +1,10 @@
 """Tests for veniri.eventstream.rule_engine — simple (non-sequence) rules."""
 
+from conftest import make_action, make_engine, make_window
+
 from veniri.config.rule_config import RuleConfig
 from veniri.rules.filter import ParamMatcher
 from veniri.veniri_events import VnrWindowChangedMonitor, VnrWindowFullscreenOpened
-
-from conftest import make_action, make_engine, make_window
 
 
 class TestRegisterRule:

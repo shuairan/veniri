@@ -1,5 +1,7 @@
 """Tests for veniri.eventstream.sequence_matcher — strict and loose sequences."""
 
+from conftest import make_action, make_engine, make_window
+
 from veniri.config.rule_config import SequenceRuleConfig, SequenceStep
 from veniri.rules.filter import ParamMatcher
 from veniri.veniri_events import (
@@ -7,8 +9,6 @@ from veniri.veniri_events import (
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
 )
-
-from conftest import make_action, make_engine, make_window
 
 
 # ===========================================================================
@@ -151,7 +151,7 @@ class TestStrictSequence:
 
         win = make_window()
         events.on_next(VnrWindowFullscreenOpened(window=win, output="DP-1"))
-        events.on_next(VnrWindowFullscreenOpened(window=make_window(id=2), output="DP-2"))
+        events.on_next(VnrWindowFullscreenOpened(window=make_window(window_id=2), output="DP-2"))
         events.on_next(VnrWindowFullscreenClosed(window=win, output="DP-1"))
         assert len(final.calls) == 0
 
@@ -390,7 +390,7 @@ class TestStrictVsLoose:
 
         for subj in [events_s, events_l]:
             subj.on_next(VnrWindowFullscreenOpened(window=win, output="DP-1"))
-            subj.on_next(VnrWindowFullscreenOpened(window=make_window(id=2), output="DP-2"))
+            subj.on_next(VnrWindowFullscreenOpened(window=make_window(window_id=2), output="DP-2"))
             subj.on_next(VnrWindowFullscreenClosed(window=win, output="DP-1"))
 
         assert len(final_s.calls) == 0  # strict: noise resets sequence

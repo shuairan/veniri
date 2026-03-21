@@ -42,13 +42,13 @@ class EventProcessor:
 
     def _setup_logging_pipelines(self) -> None:
         self.events.pipe(
-            ops.filter(lambda e: isinstance(e, VnrWindowChangedMonitor)),
+            of_type(VnrWindowChangedMonitor),
         ).subscribe(
             on_next=lambda e: logger.info(f"Output switched from {e.old_output} to {e.new_output}"),
         )
 
         self.events.pipe(
-            ops.filter(lambda e: isinstance(e, (VnrWindowFullscreenOpened, VnrWindowFullscreenClosed))),
+            of_type(VnrWindowFullscreenOpened, VnrWindowFullscreenClosed),
         ).subscribe(
             on_next=lambda e: logger.info(f"{e.__class__.__name__} = {e.window.id} in {e.output}"),
         )

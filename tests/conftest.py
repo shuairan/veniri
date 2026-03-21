@@ -12,6 +12,7 @@ from veniri.rules.types import Action
 from veniri.state_tracker import StateTracker
 from veniri.veniri_events import AnyEvent, VeniriEvent
 
+
 _LAYOUT = WindowLayout.model_validate({
     "window_size": [100, 100], "tile_size": [100, 100],
     "pos_in_scrolling_layout": [0, 0],
@@ -36,9 +37,9 @@ class RecordingAction(Action):
         self.calls.append(event)
 
 
-def make_window(*, id: int = 1, app_id: str = "test", title: str = "test") -> Window:
+def make_window(*, window_id: int = 1, app_id: str = "test", title: str = "test") -> Window:
     return Window.model_validate({
-        "id": id, "title": title, "app_id": app_id, "pid": 1,
+        "id": window_id, "title": title, "app_id": app_id, "pid": 1,
         "workspace_id": 1, "is_focused": False, "is_floating": False,
         "is_urgent": False, "layout": _LAYOUT, "focus_timestamp": None,
     }, context={"instance": _NIRI_MOCK})
