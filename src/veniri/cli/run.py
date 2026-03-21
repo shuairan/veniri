@@ -1,16 +1,19 @@
 from pathlib import Path
 from typing import Annotated
+
 import typer
+from niripy import Instance
 from rich.console import Console
 from rich.panel import Panel
 
 from veniri.cli.init import init
 from veniri.config.config_loader import ConfigLoader
-from veniri.EventProcessor import EventProcessor
+from veniri.eventstream.EventProcessor import EventProcessor
 from veniri.logger import logger
-from niripy import Instance
+
 
 console = Console()
+
 
 def run(
     config_path: Annotated[
@@ -33,12 +36,9 @@ def run(
     processor = EventProcessor(niripy)
 
     for rule in config.rules_config:
-        processor.register_rule(rule)
+        processor.rules.register_rule(rule)
     for sequence_rule in config.sequence_rules_config:
-        if sequence_rule.allow_gaps:
-            processor.register_loose_sequence(sequence_rule)
-        else:
-            processor.register_sequence_rule(sequence_rule)
+        processor.rules.register_sequence_rule(sequence_rule)
 
     try:
         for event in niripy.subscribe():
