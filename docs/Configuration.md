@@ -1,59 +1,59 @@
-# Configuration Reference
+# Configuration
 
-veniri is configured via a `config.kdl` file (KDL format, inspired by niri's own config).
+veniri is configured via a `config.kdl` file ([KDL format](https://kdl.dev/), inspired by niri's own config).
 
 > _Note: breaking changes are possible until a stable release._
 
 A complete example can be found in [config.kdl](config.kdl).
 
----
+## Overview
 
-## Outputs
-
-Define per-output defaults. These are referenced by `apply-default-column-width` action.
-
-```kdl
-outputs {
-    output "DP-1" {
-        default-column-width {
-            proportion 1.0   // 0.0 – 1.0
-        }
-    }
-    output "DP-2" {
-        default-column-width {
-            proportion 0.5
-        }
-    }
-}
-```
-
-The output name must match the connector name as reported by niri (e.g. `DP-1`, `HDMI-A-1`).
-You can get your available output names with:
-```sh
-niri msg --json outputs | jq 'keys'
-```
-
----
-
-## Rules
-
-A rule binds an event to one or more actions, with optional filters.
+The config has three top-level blocks:
 
 ```kdl
 rules {
-    on "EventName" {
-        // optional filters
-        match field="value"
+    // event → action bindings
+}
 
-        // one or more actions
-        apply-default-column-width
-        niri-cmd "action-name"
-        spawn-sh "command"
-    }
+sequences {
+    // multi-event patterns
+}
+
+outputs {
+    // per-output settings (used by some actions)
 }
 ```
 
----
+All blocks are optional.
+
+## Quick Example
+
+```kdl
+rules {
+    // Run a shell command when a window enters fullscreen on DP-1
+    on "VnrWindowFullscreenOpened" {
+        match output="DP-1"
+        spawn-sh "notify-send 'Fullscreen on main display'"
+    }
+
+    // Move matching windows to floating via niri IPC
+    on "WindowOpenedOrChanged" {
+        match app-id=r#"^com.mitchellh.ghostty$"# title="float"
+        niri-cmd "move-window-to-floating" id="{id}"
+    }
+}
+
+sequences {
+    // Detect Bitwarden popup in Firefox, resize and float it
+    sequence within=0.1 {
+        on "WindowOpenedOrChanged" { match app_id="firefox"; }
+        on "WindowOpenedOrChanged" { match title=r"Bitwarden"; }
+        niri-cmd "move-window-to-floating" id="{id}"
+        niri-cmd "set-window-height" id="{id}" change="{'SetFixed': 600}"
+        niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
+    }
+}
+```
 
 ## Events
 
@@ -74,7 +74,7 @@ Common examples:
 
 ### veniri events
 
-veniri emits additional higher-level events that niri doesn't provide natively:
+veniri emits additional higher-level events derived from niri's event stream:
 
 #### `VnrWindowChangedMonitor`
 Fired when a window moves to a different output.
@@ -90,133 +90,66 @@ Fired when a window enters fullscreen.
 
 | Field | Type | Description |
 |---|---|---|
-| `window` | `Window` | The window object |
+| `window` | `Window` | The window object (see [niri_ipc::Window](https://docs.rs/niri-ipc/latest/niri_ipc/struct.Window.html)) |
 | `output` | `str` | Output the window is on |
 
 #### `VnrWindowFullscreenClosed`
-Fired when a window leaves fullscreen.
+Fired when a window leaves fullscreen. Same fields as `VnrWindowFullscreenOpened`.
 
-| Field | Type | Description |
-|---|---|---|
-| `window` | `Window` | The window object |
-| `output` | `str` | Output the window is on |
+## Actions
 
-For Window model refer to [niri_ipc::Window](https://docs.rs/niri-ipc/latest/niri_ipc/struct.Window.html) model.
+### `spawn-sh`
 
----
+Runs a shell command via `/bin/sh -c`. Supported on all events.
+
+```kdl
+spawn-sh "notify-send 'Hello from veniri'"
+```
+
+### `niri-cmd`
+
+Fires a niri action via IPC. Any action from the [niri IPC docs](https://docs.rs/niri-ipc/latest/niri_ipc/enum.Action.html) is supported.
+
+```kdl
+niri-cmd "focus-column-right"
+```
+
+With parameters (template `{field}` is resolved from the event):
+
+```kdl
+niri-cmd "move-window-to-floating" id="{id}"
+niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
+```
+
+### `apply-default-column-width`
+
+Applies the per-output column width from the `outputs` config block. Only supported on `VnrWindowChangedMonitor`. See [Features.md](Features.md) for details.
 
 ## Filters
 
-Filters narrow down which events trigger the rule's actions.
-
 ### `match`
 
-Matches a specific field of the event against a value.
+Matches event fields against values. String fields use regex matching, other fields use equality.
 
 ```kdl
 on "WindowOpenedOrChanged" {
     match app-id="org.mozilla.firefox"
-    niri-cmd "focus-window"
+    spawn-sh "echo matched"
 }
 ```
 
-Possible field names depend on the event type. For niri events, refer to the [niri_ipc::Event](https://docs.rs/niri-ipc/latest/niri_ipc/enum.Event.html) docs.
+Multiple fields in a single `match` are AND-combined:
 
 ```kdl
-on "ConfigLoaded" {
-    match failed="True"
-    niri-cmd "focus-window"
-}
+match app-id="firefox" title="YouTube"
 ```
 
----
+Field names depend on the event type. For niri events, window-level fields (`app-id`, `title`, etc.) are automatically resolved from the `window` object. Use hyphens or underscores interchangeably (`app-id` and `app_id` both work).
 
-## Actions
+## Output Names
 
-### `apply-default-column-width`
+Output names must match the connector name as reported by niri:
 
-Applies the `default-column-width` from the `outputs` config for the output the window is currently on.
-
-Only supported on: `VnrWindowChangedMonitor`
-
-```kdl
-on "VnrWindowChangedMonitor" {
-    apply-default-column-width
-}
-```
-
----
-
-### `niri-cmd`
-
-Fires a niri action via IPC. Any action from the
-[niri IPC docs](https://docs.rs/niri-ipc/latest/niri_ipc/enum.Action.html) is supported.
-
-Supported on: all events
-
-```kdl
-on "WindowOpenedOrChanged" {
-    niri-cmd "focus-column-right"
-}
-```
-
-With parameters:
-
-```kdl
-on "WindowOpenedOrChanged" {
-    niri-cmd "set-column-width" change="SetProportion" value=50
-}
-```
-
-> _Parameter names and types are not yet validated by veniri — refer to the niri IPC docs._
-
----
-
-### `spawn-sh`
-
-Runs a shell command.
-
-Supported on: all events
-
-```kdl
-on "VnrWindowFullscreenOpened" {
-    spawn-sh "notify-send 'Fullscreen opened'"
-}
-```
-
----
-
-## Sequence Matching
-
-Rules can be triggered only when multiple events occur within a configurable timeframe.
-
-> _Documentation in progress._
-
-```kdl
-// sequences are multi event matchers, actions fire when all rules matched within the timeframe
-sequence within=0.1 {
-    on "WindowOpenedOrChanged" { match app_id="firefox"; }
-    on "WindowOpenedOrChanged" { match title=r"^.*:\s\(Bitwarden\s.*\)\s*-\s*.*—\s*Mozilla Firefox$$"; }
-    niri-cmd "move-window-to-floating" id="{id}"
-    niri-cmd "set-window-height" id="{id}" change="{'SetFixed': 600}"
-    niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
-}
-
-```
-
-```kdl
-// it's also possible to fire actions for sequence steps, which will be directly executed for seach matching step
-// (idea is to implement a "save-param" feature, which collects infos from the steps and provides them for final actions)
-sequence within=10 {
-    on "VnrWindowFullscreenOpened" {
-        match app_id="vivaldi";
-        spawn-sh "notify-send 'vivaldi fullscreen opened!'"
-    }
-    on "VnrWindowFullscreenClosed" {
-        match app_id="vivaldi";
-        spawn-sh "notify-send 'vivaldi fullscreen closed!!'"
-    }
-    spawn-sh "notify-send 'vivaldi within 10s fullscreen toggled'"
-
-}
+```sh
+niri msg --json outputs | jq 'keys'
 ```
