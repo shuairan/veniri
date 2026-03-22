@@ -1,6 +1,6 @@
 """Tests for the pure detection functions in event_enricher."""
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from conftest import make_window
 
@@ -9,6 +9,7 @@ from veniri.eventstream.event_enricher import (
     detect_column_formations,
     detect_fullscreen_switch,
     detect_monitor_switch,
+    make_column_fullscreen_correlator,
 )
 from veniri.state_tracker import StateTracker
 from veniri.veniri_events import (
@@ -16,6 +17,8 @@ from veniri.veniri_events import (
     VnrWindowChangedMonitor,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
+    VnrWindowLeftColumnStack,
+    VnrWindowLeftColumnToFullscreen,
 )
 
 
@@ -566,6 +569,84 @@ class TestDetectColumnDepartures:
 # ===========================================================================
 # RestoreToColumn action
 # ===========================================================================
+
+class TestCorrelateColumnFullscreen:
+    def _departure(self, window_id=1):
+        return VnrWindowLeftColumnStack(
+            window=make_window(window_id=window_id),
+            former_neighbors=[make_window(window_id=20)],
+            output="DP-1",
+        )
+
+    def _fullscreen(self, window_id=1):
+        return VnrWindowFullscreenOpened(
+            window=make_window(window_id=window_id),
+            output="DP-1",
+        )
+
+    def test_emits_when_departure_then_fullscreen_same_window(self):
+        state = StateTracker()
+        state.get_window_state(1).previous_column_position = 0
+        correlator = make_column_fullscreen_correlator(state)
+
+        pending = correlator(None, self._departure())
+        assert isinstance(pending, tuple)
+        assert isinstance(pending[0], VnrWindowLeftColumnStack)
+
+        result = correlator(pending, self._fullscreen())
+        assert isinstance(result, VnrWindowLeftColumnToFullscreen)
+        assert result.window.id == 1
+        assert result.column_position == 0
+
+    def test_returns_none_when_fullscreen_for_different_window(self):
+        state = StateTracker()
+        correlator = make_column_fullscreen_correlator(state)
+
+        pending = correlator(None, self._departure(window_id=1))
+        result = correlator(pending, self._fullscreen(window_id=99))
+        assert result is None
+
+    def test_returns_none_when_fullscreen_without_prior_departure(self):
+        state = StateTracker()
+        correlator = make_column_fullscreen_correlator(state)
+
+        result = correlator(None, self._fullscreen())
+        assert result is None
+
+    def test_uses_position_from_state(self):
+        state = StateTracker()
+        state.get_window_state(1).previous_column_position = 2
+        correlator = make_column_fullscreen_correlator(state)
+
+        pending = correlator(None, self._departure())
+        result = correlator(pending, self._fullscreen())
+        assert isinstance(result, VnrWindowLeftColumnToFullscreen)
+        assert result.column_position == 2
+
+    @patch("veniri.eventstream.event_enricher.time")
+    def test_returns_none_when_fullscreen_arrives_too_late(self, mock_time):
+        """Fullscreen event after max_delay should not correlate."""
+        mock_time.monotonic.side_effect = [100.0, 101.0]  # 1s apart > 0.5s default
+        state = StateTracker()
+        state.get_window_state(1).previous_column_position = 0
+        correlator = make_column_fullscreen_correlator(state)
+
+        pending = correlator(None, self._departure())
+        result = correlator(pending, self._fullscreen())
+        assert result is None
+
+    @patch("veniri.eventstream.event_enricher.time")
+    def test_correlates_within_time_limit(self, mock_time):
+        """Fullscreen event within max_delay should correlate."""
+        mock_time.monotonic.side_effect = [100.0, 100.3]  # 0.3s apart < 0.5s default
+        state = StateTracker()
+        state.get_window_state(1).previous_column_position = 0
+        correlator = make_column_fullscreen_correlator(state)
+
+        pending = correlator(None, self._departure())
+        result = correlator(pending, self._fullscreen())
+        assert isinstance(result, VnrWindowLeftColumnToFullscreen)
+
 
 class TestRestoreToColumn:
     def test_restores_to_bottom_position(self):

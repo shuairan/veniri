@@ -78,6 +78,7 @@ def _transform_sequences(doc: kdl.Document) -> list[dict[str, Any]]:
     for node in sequences_node.getAll("sequence"):
         steps: list[dict[str, Any]] = []
         top_level_actions: list[dict[str, Any]] = []
+        break_on: list[str] = []
 
         for child in node.nodes:
             if child.name == "on":
@@ -87,14 +88,17 @@ def _transform_sequences(doc: kdl.Document) -> list[dict[str, Any]]:
                     "matches": _transform_matches(child),
                     "excludes": _transform_excludes(child),
                 })
+            elif child.name == "break":
+                break_on.append(child.args[0])
             elif child.name in ACTION_REGISTRY:
                 top_level_actions.append(_transform_action(child))
 
         sequences.append({
-            "within_seconds": float(node.props.get("within", 1.0)),
+            "within_seconds": float(node.props["within"]) if "within" in node.props else None,
             "strict": bool(node.props.get("strict", False)),
             "steps": steps,
             "actions": top_level_actions,
+            "break_on": break_on,
         })
 
     return sequences

@@ -19,6 +19,7 @@ from veniri.veniri_events import (
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
     VnrWindowLeftColumnStack,
+    VnrWindowLeftColumnToFullscreen,
 )
 
 
@@ -75,6 +76,15 @@ class EventProcessor:
         )
 
         self.events.pipe(
+            of_type(VnrWindowLeftColumnToFullscreen),
+        ).subscribe(
+            on_next=lambda e: logger.info(
+                f"{e.__class__.__name__}: window {e.window.id} "
+                f"left column to fullscreen (position: {e.column_position})",
+            ),
+        )
+
+        self.events.pipe(
             of_type(WindowOpenedOrChanged),
             ops.buffer_with_time(timespan=timedelta(seconds=1)),
             ops.filter(lambda events: len(events) > 3),
@@ -87,7 +97,7 @@ class EventProcessor:
 
     def process_niri_event(self, event: NiriEvent) -> None:
         try:
-            logger.info(f"Event: {event.name}")
+            logger.debug(f"Event: {event.name}")
             self.events.on_next(event)
         except Exception as e:  # noqa: BLE001
             logger.error(f"Error processing event: {e}")

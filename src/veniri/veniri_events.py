@@ -36,3 +36,10 @@ class VnrWindowLeftColumnStack(VeniriEvent):
     window: Window
     former_neighbors: list[Window]
     output: str
+
+
+class VnrWindowLeftColumnToFullscreen(VeniriEvent):
+    window: Window
+    former_neighbors: list[Window]
+    column_position: int
+    output: str

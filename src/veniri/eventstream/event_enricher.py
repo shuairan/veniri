@@ -4,6 +4,8 @@ Subscribes to the shared event bus and re-emits enriched events.
 Detection functions are pure logic (no niri IPC).
 """
 
+import time
+
 from niripy import Instance
 from niripy.events import (
     WindowClosed,
@@ -25,6 +27,7 @@ from veniri.veniri_events import (
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
     VnrWindowLeftColumnStack,
+    VnrWindowLeftColumnToFullscreen,
 )
 
 
@@ -99,6 +102,16 @@ class EventEnricher:
             of_type(WindowLayoutsChanged),
             ops.map(lambda e: detect_column_formations(self.state, e)),
             ops.filter(lambda e: e is not None),
+        ).subscribe(
+            on_next=self.events.on_next,
+            on_error=lambda e: logger.error(f"Error: {e}"),
+        )
+
+        # Correlate departure + fullscreen for the same window
+        self.events.pipe(
+            of_type(VnrWindowLeftColumnStack, VnrWindowFullscreenOpened),
+            ops.scan(make_column_fullscreen_correlator(self.state), seed=None),
+            ops.filter(lambda e: isinstance(e, VnrWindowLeftColumnToFullscreen)),
         ).subscribe(
             on_next=self.events.on_next,
             on_error=lambda e: logger.error(f"Error: {e}"),
@@ -198,6 +211,36 @@ def detect_column_departures(
         former_neighbors=[state.windows[mid] for mid in dep.former_neighbors if mid in state.windows],
         output=ws.output,
     )
+
+
+def make_column_fullscreen_correlator(state: StateTracker, max_delay: float = 0.5):
+    """Create a scan reducer that correlates departure + fullscreen for the same window.
+
+    The fullscreen event must arrive within *max_delay* seconds of the departure,
+    otherwise the pending departure is considered stale and discarded.
+    """
+
+    def correlator(
+        pending: tuple[VnrWindowLeftColumnStack, float] | VnrWindowLeftColumnToFullscreen | None,
+        event: VnrWindowLeftColumnStack | VnrWindowFullscreenOpened,
+    ) -> tuple[VnrWindowLeftColumnStack, float] | VnrWindowLeftColumnToFullscreen | None:
+        if isinstance(event, VnrWindowLeftColumnStack):
+            return (event, time.monotonic())  # store with timestamp
+
+        # VnrWindowFullscreenOpened — check if it matches a recent pending departure
+        if isinstance(pending, tuple):
+            stored_event, ts = pending
+            if event.window.id == stored_event.window.id and (time.monotonic() - ts) <= max_delay:
+                ws = state.get_window_state(event.window.id)
+                return VnrWindowLeftColumnToFullscreen(
+                    window=stored_event.window,
+                    former_neighbors=stored_event.former_neighbors,
+                    column_position=ws.previous_column_position or 0,
+                    output=stored_event.output,
+                )
+        return None
+
+    return correlator
 
 
 def detect_column_formations(

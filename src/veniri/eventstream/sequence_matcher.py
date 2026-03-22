@@ -38,15 +38,26 @@ def make_sequence_reducer(
     have matched within the timeout.
     """
     relevant_types = tuple({step.event_type for step in rule.steps})
+    break_types = tuple(rule.break_on) if rule.break_on else ()
 
     def reducer(seq: SequenceState, stamped) -> SequenceState:
         event = stamped.value
         now: datetime = stamped.timestamp
 
-        # Timeout → reset
-        if seq.step_index > 0 and seq.start_time is not None:
+        # Break → reset if sequence is in progress
+        if break_types and seq.step_index > 0 and isinstance(event, break_types):
+            logger.debug(f"Sequence broken by {type(event).__name__}")
+            return SequenceState()
+
+        # Timeout → reset (skip when within_seconds is None)
+        if (
+            seq.step_index > 0
+            and seq.start_time is not None
+            and rule.within_seconds is not None
+        ):
             elapsed = (now - seq.start_time).total_seconds()
             if elapsed > rule.within_seconds:
+                logger.debug("Sequence timed out after %.1fs (limit: %.1fs)", elapsed, rule.within_seconds)
                 seq = SequenceState()
 
         # Ignore events that aren't part of any step
@@ -67,11 +78,17 @@ def make_sequence_reducer(
             next_index = seq.step_index + 1
             start = now if seq.step_index == 0 else seq.start_time
 
+            if seq.step_index == 0:
+                logger.debug("Sequence started (step 1/%d matched: %s)", len(rule.steps), type(event).__name__)
+
             # All steps completed
             if next_index == len(rule.steps):
+                elapsed = (now - start).total_seconds() if start else 0
+                logger.info("Sequence completed (%d steps in %.2fs)", len(rule.steps), elapsed)
                 return SequenceState(completed=True, last_event=event)
 
             # Advance to next step
+            logger.debug("Sequence advanced to step %d/%d", next_index + 1, len(rule.steps))
             return SequenceState(step_index=next_index, start_time=start)
 
         # Non-matching event of a relevant type
