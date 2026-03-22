@@ -33,7 +33,7 @@ class RecordingAction(Action):
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (NiriEvent, VeniriEvent)
 
-    def execute(self, event: AnyEvent, niri: Instance) -> None:
+    def execute(self, event: AnyEvent, niri: Instance, state: StateTracker | None = None) -> None:
         self.calls.append(event)
 
 

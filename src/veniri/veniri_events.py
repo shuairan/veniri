@@ -30,3 +30,9 @@ class VnrColumnStackFormed(VeniriEvent):
     column_index: int
     windows: list[Window]
     output: str
+
+
+class VnrWindowLeftColumnStack(VeniriEvent):
+    window: Window
+    former_neighbors: list[Window]
+    output: str

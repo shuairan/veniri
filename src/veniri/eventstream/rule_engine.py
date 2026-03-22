@@ -31,7 +31,7 @@ class RuleEngine:
                 return
             for action in rule.actions:
                 try:
-                    action.execute(event, self.niri)
+                    action.execute(event, self.niri, self.state)
                 except Exception as e:  # noqa: BLE001
                     logger.error(f"Action '{action.name}' failed: {e}")
 
@@ -45,7 +45,7 @@ class RuleEngine:
         def execute_final(seq: SequenceState) -> None:
             for action in rule.actions:
                 try:
-                    action.execute(seq.last_event, self.niri)
+                    action.execute(seq.last_event, self.niri, self.state)
                 except Exception as e:  # noqa: BLE001
                     logger.error(f"Sequence action '{action.name}' failed: {e}")
 

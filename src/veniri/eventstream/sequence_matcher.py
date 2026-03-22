@@ -60,7 +60,7 @@ def make_sequence_reducer(
             # Fire step actions immediately
             for action in current_step.actions:
                 try:
-                    action.execute(event, niri)
+                    action.execute(event, niri, state)
                 except Exception as e:  # noqa: BLE001
                     logger.error(f"Step action '{action.name}' failed: {e}")
 
