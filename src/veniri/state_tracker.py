@@ -11,6 +11,7 @@ class WindowState:
     output: str
     is_fullscreen: bool
     is_in_column_stack: bool = False
+    previous_column_members: list[int] | None = None
 
 
 class StateTracker:
