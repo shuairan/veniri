@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from conftest import make_window
 from veniri.config.output_config import OutputsConfig
-from veniri.rules.actions import ApplyDefaultColumnWidthAction, NiriCmd, SpawnSh
+from veniri.rules.actions import ApplyDefaultColumnWidthAction, NiriCmd, SetWindowSize, SpawnSh, _parse_size_change
 from veniri.veniri_events import VeniriEvent, VnrWindowChangedMonitor
 
 
@@ -122,3 +122,66 @@ class TestSpawnSh:
         supported = action.supported_events()
         assert NiriEvent in supported
         assert VeniriEvent in supported
+
+
+# ---------------------------------------------------------------------------
+# _parse_size_change
+# ---------------------------------------------------------------------------
+
+class TestParseSizeChange:
+    def test_positive_int_is_set_fixed(self):
+        assert _parse_size_change(500) == {"SetFixed": 500}
+
+    def test_zero_is_set_fixed(self):
+        assert _parse_size_change(0) == {"SetFixed": 0}
+
+    def test_negative_int_is_adjust_fixed(self):
+        assert _parse_size_change(-50) == {"AdjustFixed": -50}
+
+    def test_string_plus_is_adjust_fixed(self):
+        assert _parse_size_change("+50") == {"AdjustFixed": 50}
+
+    def test_string_minus_is_adjust_fixed(self):
+        assert _parse_size_change("-50") == {"AdjustFixed": -50}
+
+    def test_plain_string_number_is_set_fixed(self):
+        assert _parse_size_change("500") == {"SetFixed": 500}
+
+
+# ---------------------------------------------------------------------------
+# SetWindowSize
+# ---------------------------------------------------------------------------
+
+class TestSetWindowSize:
+    def test_sets_both_width_and_height(self):
+        action = SetWindowSize(width=500, height=600)
+        niri = MagicMock()
+        action.execute(VeniriEvent(), niri)
+        assert niri.action.call_count == 2
+        niri.action.assert_any_call("set-window-width", change={"SetFixed": 500})
+        niri.action.assert_any_call("set-window-height", change={"SetFixed": 600})
+
+    def test_sets_only_width(self):
+        action = SetWindowSize(width=500)
+        niri = MagicMock()
+        action.execute(VeniriEvent(), niri)
+        niri.action.assert_called_once_with("set-window-width", change={"SetFixed": 500})
+
+    def test_sets_only_height(self):
+        action = SetWindowSize(height=600)
+        niri = MagicMock()
+        action.execute(VeniriEvent(), niri)
+        niri.action.assert_called_once_with("set-window-height", change={"SetFixed": 600})
+
+    def test_relative_values(self):
+        action = SetWindowSize(width="+50", height=-100)
+        niri = MagicMock()
+        action.execute(VeniriEvent(), niri)
+        niri.action.assert_any_call("set-window-width", change={"AdjustFixed": 50})
+        niri.action.assert_any_call("set-window-height", change={"AdjustFixed": -100})
+
+    def test_noop_when_both_none(self):
+        action = SetWindowSize()
+        niri = MagicMock()
+        action.execute(VeniriEvent(), niri)
+        niri.action.assert_not_called()

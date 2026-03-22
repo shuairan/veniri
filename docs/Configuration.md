@@ -49,8 +49,7 @@ sequences {
         on "WindowOpenedOrChanged" { match app_id="firefox"; }
         on "WindowOpenedOrChanged" { match title=r"Bitwarden"; }
         niri-cmd "move-window-to-floating" id="{id}"
-        niri-cmd "set-window-height" id="{id}" change="{'SetFixed': 600}"
-        niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
+        set-window-size width=500 height=600
     }
 }
 ```
@@ -166,6 +165,22 @@ With parameters (template `{field}` is resolved from the event):
 niri-cmd "move-window-to-floating" id="{id}"
 niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
 ```
+
+### `set-window-size`
+
+Sets the window width and/or height. Values are in logical pixels.
+
+```kdl
+set-window-size width=500 height=600
+set-window-size width="+50" height="-100"  // relative (prefix +/-)
+set-window-size width=800               // only one dimension
+```
+
+| Value | Effect |
+|-------|--------|
+| `500` | Set to 500px |
+| `-50` | Shrink by 50px |
+| `"+50"` | Grow by 50px (quotes required for `+`) |
 
 ### `apply-default-column-width`
 

@@ -6,7 +6,7 @@ rules {
         apply-default-column-width
     }
 
-    on "VnrColumnStackFormed" {
+    /- on "VnrColumnStackFormed" {
         niri-cmd "consume-or-expel-window-right"
         //niri-cmd "spawn-sh" command="VnrColumnStackFormed!"
     }
@@ -32,12 +32,11 @@ rules {
 
 // sequences are multi event matchers, actions fire when all steps matched within the timeframe
 sequences {
-    /-sequence within=0.1 {
+    sequence within=0.1 {
         on "WindowOpenedOrChanged" { match app_id="firefox"; }
         on "WindowOpenedOrChanged" { match title=r"^.*:\s\(Bitwarden\s.*\)\s*-\s*.*—\s*Mozilla Firefox$$"; }
         niri-cmd "move-window-to-floating" id="{id}"
-        niri-cmd "set-window-height" id="{id}" change="{'SetFixed': 600}"
-        niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
+        set-window-size width="-300" height=600
     }
 
     // it's also possible to fire actions for sequence steps, which will be directly executed for each matching step

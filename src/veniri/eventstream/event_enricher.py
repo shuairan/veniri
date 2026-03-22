@@ -42,7 +42,7 @@ class EventEnricher:
             of_type(WindowsChanged, WindowOpenedOrChanged, WindowClosed),
             ops.map(self.state.update_windows),
         ).subscribe(
-            on_next=lambda window_ids: logger.info(f"State updated for windows: {window_ids}"),
+            on_next=lambda window_ids: logger.debug(f"state updated for windows: {window_ids}"),
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 

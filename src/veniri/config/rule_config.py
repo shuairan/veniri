@@ -42,7 +42,10 @@ def _resolve_action(raw: Any, context: dict[str, Any] | None = None) -> Action:
     kwargs: dict[str, Any] = {}
     props = raw.get("props", {})
     if props:
-        kwargs["params"] = props
+        if "params" in action_cls.model_fields:
+            kwargs["params"] = props
+        else:
+            kwargs.update(props)
     args = raw.get("args", [])
     if args:
         kwargs["cmd"] = args[0]

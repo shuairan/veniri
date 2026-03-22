@@ -66,6 +66,36 @@ class NiriCmd(Action):
         raise AttributeError(f"'{attr}' not fount in event '{type(event).__name__}'")
 
 
+def _parse_size_change(value: int | str) -> dict[str, int]:
+    """Parse a size value into a niri SizeChange dict.
+
+    - Positive int (500): SetFixed
+    - Negative int (-50): AdjustFixed
+    - String with '+'/'-' prefix ("+50", "-50"): AdjustFixed
+    - Plain string ("500"): SetFixed
+    """
+    if isinstance(value, int):
+        return {"AdjustFixed": value} if value < 0 else {"SetFixed": value}
+    s = str(value).strip()
+    if s.startswith(("+", "-")):
+        return {"AdjustFixed": int(s)}
+    return {"SetFixed": int(s)}
+
+
+class SetWindowSize(Action):
+    width: int | str | None = None
+    height: int | str | None = None
+
+    def supported_events(self) -> tuple[type[AnyEvent], ...]:
+        return (NiriEvent, VeniriEvent)
+
+    def execute(self, event: AnyEvent, niri: Instance) -> None:
+        if self.width is not None:
+            niri.action("set-window-width", change=_parse_size_change(self.width))
+        if self.height is not None:
+            niri.action("set-window-height", change=_parse_size_change(self.height))
+
+
 class SpawnSh(Action):
     cmd: str
     params: dict = {}
