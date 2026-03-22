@@ -4,7 +4,6 @@ Subscribes to the shared event bus and re-emits enriched events.
 Detection functions are pure logic (no niri IPC).
 """
 
-import reactivex as rx
 from niripy import Instance
 from niripy.events import (
     WindowClosed,
@@ -19,7 +18,7 @@ from reactivex import operators as ops
 
 from veniri.eventstream.functions import of_type
 from veniri.logger import logger
-from veniri.state_tracker import StateTracker
+from veniri.state_tracker import ColumnChangeKind, StateTracker
 from veniri.veniri_events import (
     VnrColumnStackFormed,
     VnrWindowChangedMonitor,
@@ -86,9 +85,20 @@ class EventEnricher:
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
+        # Order matters: departures update scrolling positions, formations read them.
         self.events.pipe(
             of_type(WindowLayoutsChanged),
-            ops.flat_map(lambda e: rx.from_iterable(detect_column_stacks(self.state, e))),
+            ops.map(lambda e: detect_column_departures(self.state, e)),
+            ops.filter(lambda e: e is not None),
+        ).subscribe(
+            on_next=self.events.on_next,
+            on_error=lambda e: logger.error(f"Error: {e}"),
+        )
+
+        self.events.pipe(
+            of_type(WindowLayoutsChanged),
+            ops.map(lambda e: detect_column_formations(self.state, e)),
+            ops.filter(lambda e: e is not None),
         ).subscribe(
             on_next=self.events.on_next,
             on_error=lambda e: logger.error(f"Error: {e}"),
@@ -162,94 +172,47 @@ def detect_fullscreen_switch(
     return None
 
 
-def detect_column_stacks(   # TODO: refactor this monster
+def detect_column_departures(
     state: StateTracker, event: WindowLayoutsChanged,
-) -> list[VnrColumnStackFormed | VnrWindowLeftColumnStack]:
-    """Detect column stack formations and departures.
+) -> VnrWindowLeftColumnStack | None:
+    """Detect a window that separated from its column stack.
 
-    Returns a list because a single WindowLayoutsChanged can cause both
-    a departure (window leaves its stack) and a formation (joins a new one).
-
-    Uses is_in_column_stack on WindowState to avoid re-firing when
-    an existing stack merely moves to a different column index.
+    Also updates scrolling positions — must run before detect_column_formations.
     """
-    results: list[VnrColumnStackFormed | VnrWindowLeftColumnStack] = []
-    changed_wids = {wid for wid, _ in event.changes}
-    old_positions = {wid: state._window_scrolling_positions.get(wid) for wid in changed_wids}
+    changes = state.process_position_changes(event.changes)
+    departures = [c for c in changes if c.kind == ColumnChangeKind.DEPARTED]
 
-    # Save old column compositions before updating positions (needed for departure detection)
-    old_column_members: dict[tuple[int, int], list[int]] = {}
-    for wid in changed_wids:
-        if wid not in state.windows:
-            continue
-        old_pos = old_positions.get(wid)
-        if old_pos is not None:
-            key = (state.windows[wid].workspace_id, old_pos[0])
-            if key not in old_column_members:
-                old_column_members[key] = state.find_column_members(*key)
+    if not departures:
+        return None
 
-    state.update_scrolling_positions(event.changes)
+    if len(departures) > 1:
+        logger.warning(
+            f"Multiple column departures in one event (unexpected): "
+            f"windows {[c.window_id for c in departures]}, only first is emitted",
+        )
 
-    # Detect departures: stacked windows that moved to a different column
-    for wid in changed_wids:
-        if wid not in state.windows:
-            continue
-        if not state.get_window_state(wid).is_in_column_stack:
-            continue
+    dep = departures[0]
+    ws = state.get_window_state(dep.window_id)
+    return VnrWindowLeftColumnStack(
+        window=state.windows[dep.window_id],
+        former_neighbors=[state.windows[mid] for mid in dep.former_neighbors if mid in state.windows],
+        output=ws.output,
+    )
 
-        old_pos = old_positions.get(wid)
-        new_pos = state._window_scrolling_positions.get(wid)
 
-        if old_pos is not None and (new_pos is None or new_pos[0] != old_pos[0]):
-            ws_id = state.windows[wid].workspace_id
-            former_members = old_column_members.get((ws_id, old_pos[0]), [])
-            former_neighbors = [mid for mid in former_members if mid != wid]
+def detect_column_formations(
+    state: StateTracker, event: WindowLayoutsChanged,
+) -> VnrColumnStackFormed | None:
+    """Detect new column stacks (2+ windows in one column).
 
-            if not former_neighbors:
-                continue
+    Reads already-updated positions — must run after detect_column_departures.
+    """
+    result = state.find_new_stacks(event.changes)
+    if result is None:
+        return None
 
-            # Check if the window is still with its former neighbors (stack moved together)
-            if new_pos is not None:
-                new_column = set(state.find_column_members(ws_id, new_pos[0]))
-                if any(mid in new_column for mid in former_neighbors):
-                    continue  # still grouped — stack moved, not departed
-
-            ws = state.get_window_state(wid)
-            ws.previous_column_members = former_neighbors
-            ws.is_in_column_stack = False
-            results.append(VnrWindowLeftColumnStack(
-                window=state.windows[wid],
-                former_neighbors=[state.windows[mid] for mid in former_neighbors if mid in state.windows],
-                output=ws.output,
-            ))
-
-    # Collect affected columns: both old and new positions of changed windows
-    affected_columns: set[tuple[int, int]] = set()  # (workspace_id, col_x)
-    for wid in changed_wids:
-        if wid not in state.windows:
-            continue
-        ws_id = state.windows[wid].workspace_id
-        new_pos = state._window_scrolling_positions.get(wid)
-        if new_pos is not None:
-            affected_columns.add((ws_id, new_pos[0]))
-        old_pos = old_positions.get(wid)
-        if old_pos is not None:
-            affected_columns.add((ws_id, old_pos[0]))
-
-    # Check only affected columns for formations / dissolutions
-    for ws_id, col_x in affected_columns:
-        members = state.find_column_members(ws_id, col_x)
-
-        if len(members) >= 2:
-            if any(not state.get_window_state(wid).is_in_column_stack for wid in members):
-                for wid in members:
-                    state.get_window_state(wid).is_in_column_stack = True
-                windows = [state.windows[wid] for wid in members]
-                output = state.get_window_state(members[0]).output
-                results.append(VnrColumnStackFormed(column_index=col_x, windows=windows, output=output))
-        else:
-            # Column dissolved to < 2 — unmark remaining windows
-            for wid in members:
-                state.get_window_state(wid).is_in_column_stack = False
-
-    return results
+    _ws_id, col_x, members = result
+    state.mark_column_stack(members)
+    windows = [state.windows[wid] for wid in members]
+    output = state.get_window_state(members[0]).output
+    return VnrColumnStackFormed(column_index=col_x, windows=windows, output=output)

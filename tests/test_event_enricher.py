@@ -4,9 +4,19 @@ from unittest.mock import MagicMock
 
 from conftest import make_window
 
-from veniri.eventstream.event_enricher import detect_column_stacks, detect_fullscreen_switch, detect_monitor_switch
+from veniri.eventstream.event_enricher import (
+    detect_column_departures,
+    detect_column_formations,
+    detect_fullscreen_switch,
+    detect_monitor_switch,
+)
 from veniri.state_tracker import StateTracker
-from veniri.veniri_events import VnrColumnStackFormed, VnrWindowChangedMonitor, VnrWindowFullscreenClosed, VnrWindowFullscreenOpened, VnrWindowLeftColumnStack
+from veniri.veniri_events import (
+    VnrColumnStackFormed,
+    VnrWindowChangedMonitor,
+    VnrWindowFullscreenClosed,
+    VnrWindowFullscreenOpened,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -244,13 +254,21 @@ def _layout_with_positions(changes: list[tuple[int, tuple[int, int] | None]]):
     return event
 
 
-class TestDetectColumnStacks:
-    def test_returns_empty_for_single_window_in_column(self):
+def _process_layout_event(state, event):
+    """Call both detection functions in pipeline order (departures update positions first)."""
+    departures = detect_column_departures(state, event)
+    formation = detect_column_formations(state, event)
+    return departures, formation
+
+
+class TestDetectColumnFormations:
+    def test_returns_none_for_single_window_in_column(self):
         state = StateTracker()
         state.windows[1] = make_window(window_id=1)
         event = _layout_with_positions([(1, (3, 1))])
 
-        assert detect_column_stacks(state, event) == []
+        _, formation = _process_layout_event(state, event)
+        assert formation is None
         assert state.get_window_state(1).is_in_column_stack is False
 
     def test_detects_stack_when_second_window_joins(self):
@@ -260,12 +278,11 @@ class TestDetectColumnStacks:
         state._window_scrolling_positions[1] = (3, 1)
 
         event = _layout_with_positions([(2, (3, 2))])
-        results = detect_column_stacks(state, event)
+        _, formation = _process_layout_event(state, event)
 
-        assert len(results) == 1
-        assert isinstance(results[0], VnrColumnStackFormed)
-        assert results[0].column_index == 3
-        assert len(results[0].windows) == 2
+        assert isinstance(formation, VnrColumnStackFormed)
+        assert formation.column_index == 3
+        assert len(formation.windows) == 2
         assert state.get_window_state(1).is_in_column_stack is True
         assert state.get_window_state(2).is_in_column_stack is True
 
@@ -276,12 +293,11 @@ class TestDetectColumnStacks:
         state.windows[34] = make_window(window_id=34, workspace_id=2)
 
         event = _layout_with_positions([(33, (5, 1)), (34, (5, 2))])
-        results = detect_column_stacks(state, event)
+        _, formation = _process_layout_event(state, event)
 
-        assert len(results) == 1
-        assert isinstance(results[0], VnrColumnStackFormed)
-        assert results[0].column_index == 5
-        assert len(results[0].windows) == 2
+        assert isinstance(formation, VnrColumnStackFormed)
+        assert formation.column_index == 5
+        assert len(formation.windows) == 2
 
     def test_no_refire_when_column_already_stacked(self):
         state = StateTracker()
@@ -292,9 +308,10 @@ class TestDetectColumnStacks:
         state.get_window_state(1).is_in_column_stack = True
         state.get_window_state(2).is_in_column_stack = True
 
-        # Another layout change (e.g. resize) — stack already exists
         event = _layout_with_positions([(2, (3, 2))])
-        assert detect_column_stacks(state, event) == []
+        departure, formation = _process_layout_event(state, event)
+        assert departure is None
+        assert formation is None
 
     def test_no_refire_when_stack_moves_to_different_column(self):
         """Stack [24, 20] moves from column 5 to column 6 — no new event."""
@@ -308,14 +325,13 @@ class TestDetectColumnStacks:
         state.get_window_state(24).is_in_column_stack = True
         state.get_window_state(20).is_in_column_stack = True
 
-        # Stack moves right: 24/20 → column 6, window 39 → column 5
         event = _layout_with_positions([
             (39, (5, 1)), (24, (6, 1)), (20, (6, 2)),
         ])
-        assert detect_column_stacks(state, event) == []
-        # Window 39 is now alone — should be unmarked
+        departure, formation = _process_layout_event(state, event)
+        assert departure is None
+        assert formation is None
         assert state.get_window_state(39).is_in_column_stack is False
-        # Stack windows remain marked
         assert state.get_window_state(24).is_in_column_stack is True
         assert state.get_window_state(20).is_in_column_stack is True
 
@@ -333,17 +349,17 @@ class TestDetectColumnStacks:
         state.get_window_state(24).is_in_column_stack = True
         state.get_window_state(20).is_in_column_stack = True
 
-        # Step 1: stack moves to col 6, displacing 37
         event = _layout_with_positions([
             (37, (5, 1)), (24, (6, 1)), (20, (6, 2)),
         ])
-        assert detect_column_stacks(state, event) == []
+        _, formation = _process_layout_event(state, event)
+        assert formation is None
 
-        # Step 2: stack moves to col 7, displacing 38
         event = _layout_with_positions([
             (38, (6, 1)), (24, (7, 1)), (20, (7, 2)),
         ])
-        assert detect_column_stacks(state, event) == []
+        _, formation = _process_layout_event(state, event)
+        assert formation is None
 
     def test_returns_none_for_windows_in_different_columns(self):
         state = StateTracker()
@@ -352,7 +368,8 @@ class TestDetectColumnStacks:
         state._window_scrolling_positions[1] = (2, 1)
 
         event = _layout_with_positions([(2, (3, 1))])
-        assert detect_column_stacks(state, event) == []
+        _, formation = _process_layout_event(state, event)
+        assert formation is None
 
     def test_same_column_index_different_workspaces_not_grouped(self):
         """Windows on different workspaces with the same col_x are separate columns."""
@@ -362,7 +379,8 @@ class TestDetectColumnStacks:
         state._window_scrolling_positions[1] = (5, 1)
 
         event = _layout_with_positions([(2, (5, 1))])
-        assert detect_column_stacks(state, event) == []
+        _, formation = _process_layout_event(state, event)
+        assert formation is None
 
     def test_detects_stack_despite_other_workspace_at_same_column(self):
         """A column stack on workspace 2 is detected even when workspace 3 also uses col_x=5."""
@@ -374,13 +392,12 @@ class TestDetectColumnStacks:
         state._window_scrolling_positions[33] = (5, 1)
 
         event = _layout_with_positions([(34, (5, 2))])
-        results = detect_column_stacks(state, event)
+        _, formation = _process_layout_event(state, event)
 
-        assert len(results) == 1
-        assert isinstance(results[0], VnrColumnStackFormed)
-        assert results[0].column_index == 5
-        assert len(results[0].windows) == 2
-        assert all(w.workspace_id == 2 for w in results[0].windows)
+        assert isinstance(formation, VnrColumnStackFormed)
+        assert formation.column_index == 5
+        assert len(formation.windows) == 2
+        assert all(w.workspace_id == 2 for w in formation.windows)
 
     def test_windows_in_result_sorted_by_row(self):
         state = StateTracker()
@@ -389,21 +406,44 @@ class TestDetectColumnStacks:
         state._window_scrolling_positions[2] = (3, 1)
 
         event = _layout_with_positions([(1, (3, 2))])
-        results = detect_column_stacks(state, event)
+        _, formation = _process_layout_event(state, event)
 
-        assert len(results) == 1
-        assert isinstance(results[0], VnrColumnStackFormed)
-        assert results[0].windows[0].id == 2
-        assert results[0].windows[1].id == 1
+        assert isinstance(formation, VnrColumnStackFormed)
+        assert formation.windows[0].id == 2
+        assert formation.windows[1].id == 1
 
     def test_updates_positions_even_when_no_stack_formed(self):
         state = StateTracker()
         state.windows[1] = make_window(window_id=1)
         event = _layout_with_positions([(1, (5, 1))])
 
-        detect_column_stacks(state, event)
+        _process_layout_event(state, event)
         assert state._window_scrolling_positions[1] == (5, 1)
 
+    def test_redetects_after_stack_dissolved_and_reformed(self):
+        """Stack dissolves (with departure), then reforms — should fire again."""
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        state.windows[2] = make_window(window_id=2)
+
+        # Form stack
+        event = _layout_with_positions([(1, (3, 1)), (2, (3, 2))])
+        _, formation = _process_layout_event(state, event)
+        assert isinstance(formation, VnrColumnStackFormed)
+
+        # Dissolve: window 2 moves to its own column
+        event = _layout_with_positions([(2, (4, 1))])
+        _process_layout_event(state, event)
+        assert state.get_window_state(1).is_in_column_stack is False
+        assert state.get_window_state(2).is_in_column_stack is False
+
+        # Reform: window 2 joins back
+        event = _layout_with_positions([(2, (3, 2))])
+        _, formation = _process_layout_event(state, event)
+        assert isinstance(formation, VnrColumnStackFormed)
+
+
+class TestDetectColumnDepartures:
     def test_emits_departure_when_window_leaves_tiling_layout(self):
         """Window goes fullscreen: pos becomes None, departure event emitted, remaining window unmarked."""
         state = StateTracker()
@@ -414,56 +454,57 @@ class TestDetectColumnStacks:
         state.get_window_state(1).is_in_column_stack = True
         state.get_window_state(2).is_in_column_stack = True
 
-        # Window 1 goes fullscreen (pos → None)
         event = _layout_with_positions([(1, None)])
-        results = detect_column_stacks(state, event)
+        departure = detect_column_departures(state, event)
 
-        assert len(results) == 1
-        assert isinstance(results[0], VnrWindowLeftColumnStack)
-        assert results[0].window.id == 1
-        assert [w.id for w in results[0].former_neighbors] == [2]
+        assert departure is not None
+        assert departure.window.id == 1
+        assert [w.id for w in departure.former_neighbors] == [2]
         assert state._window_scrolling_positions[1] is None
         assert state.get_window_state(1).is_in_column_stack is False
         assert state.get_window_state(1).previous_column_members == [2]
         # Window 2 is now alone — should be unmarked
         assert state.get_window_state(2).is_in_column_stack is False
 
-    def test_redetects_after_stack_dissolved_and_reformed(self):
-        """Stack dissolves (with departure), then reforms — should fire again."""
+    def test_emits_departure_when_window_moves_to_different_column(self):
+        """Window moves from stacked column to a new column."""
         state = StateTracker()
         state.windows[1] = make_window(window_id=1)
         state.windows[2] = make_window(window_id=2)
+        state._window_scrolling_positions[1] = (3, 1)
+        state._window_scrolling_positions[2] = (3, 2)
+        state.get_window_state(1).is_in_column_stack = True
+        state.get_window_state(2).is_in_column_stack = True
 
-        # Form stack
-        event = _layout_with_positions([(1, (3, 1)), (2, (3, 2))])
-        results = detect_column_stacks(state, event)
-        assert len(results) == 1
-        assert isinstance(results[0], VnrColumnStackFormed)
-
-        # Dissolve: window 2 moves to its own column — departure emitted
         event = _layout_with_positions([(2, (4, 1))])
-        results = detect_column_stacks(state, event)
-        assert len(results) == 1
-        assert isinstance(results[0], VnrWindowLeftColumnStack)
-        assert results[0].window.id == 2
-        assert state.get_window_state(1).is_in_column_stack is False
-        assert state.get_window_state(2).is_in_column_stack is False
+        departure = detect_column_departures(state, event)
 
-        # Reform: window 2 joins back
-        event = _layout_with_positions([(2, (3, 2))])
-        results = detect_column_stacks(state, event)
-        assert len(results) == 1
-        assert isinstance(results[0], VnrColumnStackFormed)
+        assert departure is not None
+        assert departure.window.id == 2
+        assert [w.id for w in departure.former_neighbors] == [1]
+        assert state.get_window_state(2).previous_column_members == [1]
 
     def test_no_departure_for_unstacked_window(self):
         """A window not in a column stack should not emit departure when moving."""
         state = StateTracker()
         state.windows[1] = make_window(window_id=1)
         state._window_scrolling_positions[1] = (3, 1)
-        # is_in_column_stack defaults to False
 
         event = _layout_with_positions([(1, (4, 1))])
-        assert detect_column_stacks(state, event) == []
+        assert detect_column_departures(state, event) is None
+
+    def test_no_departure_when_stack_moves_together(self):
+        """Stack moves from col 5 to col 6 — not a departure."""
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        state.windows[2] = make_window(window_id=2)
+        state._window_scrolling_positions[1] = (5, 1)
+        state._window_scrolling_positions[2] = (5, 2)
+        state.get_window_state(1).is_in_column_stack = True
+        state.get_window_state(2).is_in_column_stack = True
+
+        event = _layout_with_positions([(1, (6, 1)), (2, (6, 2))])
+        assert detect_column_departures(state, event) is None
 
     def test_departure_from_three_window_stack(self):
         """One window leaves a 3-window stack: departure for leaver, stack of 2 remains."""
@@ -478,39 +519,30 @@ class TestDetectColumnStacks:
         state.get_window_state(2).is_in_column_stack = True
         state.get_window_state(3).is_in_column_stack = True
 
-        # Window 3 moves to its own column
         event = _layout_with_positions([(3, (6, 1))])
-        results = detect_column_stacks(state, event)
+        departure = detect_column_departures(state, event)
 
-        departures = [r for r in results if isinstance(r, VnrWindowLeftColumnStack)]
-        assert len(departures) == 1
-        assert departures[0].window.id == 3
-        assert sorted(w.id for w in departures[0].former_neighbors) == [1, 2]
+        assert departure is not None
+        assert departure.window.id == 3
+        assert sorted(w.id for w in departure.former_neighbors) == [1, 2]
         assert state.get_window_state(3).previous_column_members == [1, 2]
         # Remaining 2 still form a stack
         assert state.get_window_state(1).is_in_column_stack is True
         assert state.get_window_state(2).is_in_column_stack is True
 
-    def test_previous_column_members_cleared_after_reform(self):
-        """Previous column members should not prevent re-detection."""
+    def test_previous_column_members_set_on_departure(self):
+        """Previous column members should be stored in state on departure."""
         state = StateTracker()
         state.windows[1] = make_window(window_id=1)
         state.windows[2] = make_window(window_id=2)
+        state._window_scrolling_positions[1] = (3, 1)
+        state._window_scrolling_positions[2] = (3, 2)
+        state.get_window_state(1).is_in_column_stack = True
+        state.get_window_state(2).is_in_column_stack = True
 
-        # Form stack
-        event = _layout_with_positions([(1, (3, 1)), (2, (3, 2))])
-        detect_column_stacks(state, event)
-
-        # Window 1 leaves (goes fullscreen)
         event = _layout_with_positions([(1, None)])
-        results = detect_column_stacks(state, event)
+        detect_column_departures(state, event)
         assert state.get_window_state(1).previous_column_members == [2]
-
-        # Window 1 comes back to same column
-        event = _layout_with_positions([(1, (3, 1))])
-        results = detect_column_stacks(state, event)
-        formations = [r for r in results if isinstance(r, VnrColumnStackFormed)]
-        assert len(formations) == 1
 
 
 # ===========================================================================
@@ -533,7 +565,7 @@ class TestRestoreToColumn:
         event = VnrWindowFullscreenClosed(window=win, output="DP-1")
         action.execute(event, niri, state)
 
-        niri.action.assert_called_once_with("consume-or-expel-window-from-column", id=10)
+        niri.action.assert_called_once_with("consume-or-expel-window-left", id=10)
         assert state.get_window_state(10).previous_column_members is None
 
     def test_skips_when_window_not_active(self):
