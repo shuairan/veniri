@@ -33,10 +33,13 @@ class EventProcessor:
         self._setup_logging_pipelines()
 
     def _init_state(self) -> None:
-        self.state.outputs = self.niri.get_outputs()
-        window = self.niri.get_focused_window()
-        output = self.niri.get_focused_output()
-        self.state.track_focused_window(window, output)
+        try:
+            self.state.outputs = self.niri.get_outputs()
+            window = self.niri.get_focused_window()
+            output = self.niri.get_focused_output()
+            self.state.track_focused_window(window, output)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"Could not initialize state (niri not ready yet?): {e}")
 
     # --- Logging / diagnostic pipelines ---
 

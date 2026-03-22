@@ -29,11 +29,10 @@ def _format_validation_error(err: ValidationError) -> str:
     return "\n".join(lines)
 
 
-def run(
-    config_path: Annotated[
-        Path, typer.Option("--config", "-c", help="Path to config file"),
-    ] = Path("config.kdl"),
-) -> None:
+_DEFAULT_CONFIG = Path.home() / ".config" / "veniri" / "config.kdl"
+
+
+def _run(config_path: Path = _DEFAULT_CONFIG) -> None:
     """Start the veniri daemon."""
     try:
         config = ConfigLoader(config_path)
@@ -64,8 +63,28 @@ def run(
         logger.info("Shutting down...")
 
 
-app = typer.Typer(name="veniri", help="niri automation daemon")
-app.command()(run)
+_CONFIG_OPTION = typer.Option("--config", "-c", help="Path to config file")
+
+app = typer.Typer(name="veniri", help="niri automation daemon", invoke_without_command=True)
+
+
+@app.callback(invoke_without_command=True)
+def _default(
+    ctx: typer.Context,
+    config_path: Annotated[Path, _CONFIG_OPTION] = _DEFAULT_CONFIG,
+) -> None:
+    if ctx.invoked_subcommand is None:
+        _run(config_path)
+
+
+@app.command()
+def run(
+    config_path: Annotated[Path, _CONFIG_OPTION] = _DEFAULT_CONFIG,
+) -> None:
+    """Start the veniri daemon."""
+    _run(config_path)
+
+
 app.command()(init)
 
 if __name__ == "__main__":
