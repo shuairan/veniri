@@ -12,7 +12,7 @@ You define rules in a KDL config file: when something happens, do something.
 
 ### Synthetic Events
 * `VnrWindowChangedMonitor`
-* `VnrWindowFullscreenOpened`/`VnrWindowFullscreenClosed` (may be merged into one to )
+* `VnrWindowFullscreenOpened`/`VnrWindowFullscreenClosed` (will maybe be merged into one)
 
 ## Configuration
 
@@ -22,11 +22,6 @@ A full example with all available options is at [docs/config-example.kdl](docs/c
 For details see: [Configuration](docs/Configuration.md), [Features](docs/Features.md), [Examples](docs/Examples.md).
 
 > _Note: breaking changes are possible until a stable release._
-
-> [!WARNING]  
-> It is easily possible to create rules that trigger each other in an infinite loop.  
-> It is also possible to write rules with subtle interactions that are hard to debug. 
-> Start simple, test one rule at a time, and check the log output when things behave unexpectedly.
 
 **Example:** 
 
@@ -47,6 +42,11 @@ sequences {
     }
 }
 ```
+> [!WARNING]  
+> It is easily possible to create rules that trigger each other in an infinite loop.  
+> It is also possible to write rules with subtle interactions that are hard to debug. 
+> Start simple, test one rule at a time, and check the log output when things behave unexpectedly.
+
 
 ## Installation
 
