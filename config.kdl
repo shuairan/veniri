@@ -54,7 +54,7 @@ sequences {
         niri-cmd "move-window-to-floating" id="{id}"
     }
 
-    /-sequence within=10 allow-gaps=true {
+    /-sequence within=10 {
         on "VnrWindowFullscreenOpened" {
             match app_id="vivaldi.*";
             spawn-sh "notify-send 'vivaldi fullscreen opened!'"

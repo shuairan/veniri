@@ -1,8 +1,9 @@
 """Unified sequence matcher for strict and loose sequences.
 
 Both modes use the same scan-based state machine. The only behavioral
-difference: on a non-matching event of a relevant type, strict resets
-to step 0 while loose keeps its position.
+difference: on a non-matching event of a relevant type, strict mode
+(strict=true) resets to step 0, while the default mode keeps its
+position and ignores irrelevant events between steps.
 """
 
 from dataclasses import dataclass
@@ -74,9 +75,9 @@ def make_sequence_reducer(
             return SequenceState(step_index=next_index, start_time=start)
 
         # Non-matching event of a relevant type
-        if rule.allow_gaps:
-            return _unchanged(seq)  # loose: keep position
-        return SequenceState()      # strict: reset
+        if rule.strict:
+            return SequenceState()      # strict: reset
+        return _unchanged(seq)          # default: keep position
 
     return reducer
 

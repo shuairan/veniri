@@ -40,7 +40,7 @@ rules {
 
 sequences {
     // Strict: detect Bitwarden popup in Firefox (events must be consecutive)
-    sequence within=0.1 {
+    sequence within=0.1 strict=true {
         on "WindowOpenedOrChanged" { match app_id="firefox"; }
         on "WindowOpenedOrChanged" { match title=r"Bitwarden"; }
         niri-cmd "move-window-to-floating" id="{id}"
@@ -48,8 +48,8 @@ sequences {
         niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
     }
 
-    // Loose: track fullscreen toggle within 10s (gaps allowed) and custom actions for each sequence step
-    sequence within=10 allow-gaps=true {
+    // Track fullscreen toggle within 10s, with custom actions for each sequence step
+    sequence within=10 {
         on "VnrWindowFullscreenOpened" {
             match app_id="vivaldi.*";
             spawn-sh "notify-send 'vivaldi fullscreen opened'"

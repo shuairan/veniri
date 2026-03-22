@@ -92,7 +92,7 @@ def _transform_sequences(doc: kdl.Document) -> list[dict[str, Any]]:
 
         sequences.append({
             "within_seconds": float(node.props.get("within", 1.0)),
-            "allow_gaps": bool(node.props.get("allow-gaps", False)),
+            "strict": bool(node.props.get("strict", False)),
             "steps": steps,
             "actions": top_level_actions,
         })

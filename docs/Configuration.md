@@ -198,13 +198,13 @@ sequences {
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `within` | float (seconds) | `1.0` | Maximum time between first and last step |
-| `allow-gaps` | bool | `false` | Whether unrelated events between steps are tolerated |
+| `strict` | bool | `false` | If true, any non-matching event of a relevant type resets the sequence |
 
-### Strict vs Loose Mode
+### Default vs Strict Mode
 
-**Strict (`allow-gaps=false`, default):** Events must match consecutively. If a relevant but non-matching event arrives between steps, the sequence resets. "Relevant" means the event type is one that any step in the sequence listens for. Completely unrelated event types are always ignored.
+**Default (`strict=false`):** Events can match with any number of unrelated events in between. Only the timeout can reset the sequence. This is the right choice for most use cases.
 
-**Loose (`allow-gaps=true`):** Events can match with any number of unrelated events in between. Only the timeout can reset the sequence.
+**Strict (`strict=true`):** Events must match consecutively. If a relevant but non-matching event arrives between steps, the sequence resets. "Relevant" means the event type is one that any step in the sequence listens for. Completely unrelated event types are always ignored.
 
 ### Step Actions
 
@@ -212,7 +212,7 @@ Each step can have its own actions that fire immediately when that step matches 
 
 ```kdl
 sequences {
-    sequence within=10 allow-gaps=true {
+    sequence within=10 {
         on "VnrWindowFullscreenOpened" {
             match app_id="vivaldi.*";
             spawn-sh "notify-send 'step 1: fullscreen opened'"

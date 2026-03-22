@@ -152,7 +152,7 @@ class TestTransformSequences:
     def test_parses_sequence(self):
         doc = kdl.parse("""\
 sequences {
-    sequence within=5.0 allow-gaps=true {
+    sequence within=5.0 {
         on "VnrWindowFullscreenOpened" {
             match app_id="vivaldi"
             spawn-sh "notify-send step1"
@@ -168,7 +168,7 @@ sequences {
         assert len(seqs) == 1
         seq = seqs[0]
         assert seq["within_seconds"] == 5.0
-        assert seq["allow_gaps"] is True
+        assert seq["strict"] is False
         assert len(seq["steps"]) == 2
         assert seq["steps"][0]["event_type"] == "VnrWindowFullscreenOpened"
         assert seq["steps"][0]["matches"] == [{"app_id": "vivaldi"}]
@@ -201,7 +201,7 @@ rules {
 """)
         assert transform_kdl_document(doc)["sequences"] == []
 
-    def test_default_within_and_allow_gaps(self):
+    def test_default_within_and_strict(self):
         doc = kdl.parse("""\
 sequences {
     sequence {
@@ -213,7 +213,7 @@ sequences {
 """)
         seq = transform_kdl_document(doc)["sequences"][0]
         assert seq["within_seconds"] == 1.0
-        assert seq["allow_gaps"] is False
+        assert seq["strict"] is False
 
 
 # ===========================================================================
@@ -328,7 +328,7 @@ class TestSequenceRuleConfigFromDict:
                 },
             ],
             "within_seconds": 5.0,
-            "allow_gaps": True,
+            "strict": True,
             "actions": [{"name": "spawn-sh", "args": ["done"], "props": {}}],
         })
         assert len(seq.steps) == 2
@@ -336,7 +336,7 @@ class TestSequenceRuleConfigFromDict:
         assert seq.steps[0].actions[0].cmd == "step1"
         assert seq.actions[0].cmd == "done"
         assert seq.within_seconds == 5.0
-        assert seq.allow_gaps is True
+        assert seq.strict is True
 
     def test_step_rejects_invalid_match_param(self):
         with pytest.raises(ValueError, match="has no field"):
@@ -371,7 +371,7 @@ rules {
     }
 }
 sequences {
-    sequence within=5 allow-gaps=true {
+    sequence within=5 strict=true {
         on "VnrWindowFullscreenOpened" {
             spawn-sh "notify-send step"
         }
@@ -400,7 +400,7 @@ outputs {
         assert len(config.sequence_rules_config) == 1
         seq = config.sequence_rules_config[0]
         assert seq.within_seconds == 5.0
-        assert seq.allow_gaps is True
+        assert seq.strict is True
         assert len(seq.steps) == 1
         assert seq.steps[0].event_type is VnrWindowFullscreenOpened
         assert len(seq.actions) == 1

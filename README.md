@@ -2,7 +2,8 @@
 
 _veni, vidi, niri!_
 
-veniri is an automation daemon that watches niri's event stream and can execute actions for single or multi-events.  
+veniri is an automation daemon that watches niri's event stream and can execute actions for single or multi-events.
+
 It enriches niri's built-in events with additional higher-level events 
 (e.g. detecting when a window moves to a different monitor) 
 and lets you bind any niri action or shell command to them.
@@ -37,7 +38,7 @@ rules {
 }
 
 sequences {
-    sequence within=0.1 {
+    sequence within=0.1 strict=true {
         on "WindowOpenedOrChanged" { match app_id="firefox"; }
         on "WindowOpenedOrChanged" { match title=r"Bitwarden"; }
         niri-cmd "move-window-to-floating" id="{id}"
@@ -115,6 +116,7 @@ or an abbreviation: **V**ersatile **E**vents & **N**ative **I**PC **R**ules **I*
   * Custom matchers (beyond param matching)
   * kdl2 support (pending kdl-py support)
 * Config
+  * example default config and copy this to config-dir with init
   * loop detection/warning
   * Trivia detection (suggest niri configuration if possible)
 * CLI tool

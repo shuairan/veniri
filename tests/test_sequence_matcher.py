@@ -12,7 +12,7 @@ from veniri.veniri_events import (
 
 
 # ===========================================================================
-# Strict sequences (allow_gaps=False)
+# Strict sequences (strict=True)
 # ===========================================================================
 
 class TestStrictSequence:
@@ -37,7 +37,7 @@ class TestStrictSequence:
                 ),
             ],
             within_seconds=5.0,
-            allow_gaps=False,
+            strict=True,
             actions=final_actions,
         )
 
@@ -99,7 +99,7 @@ class TestStrictSequence:
                 ),
             ],
             within_seconds=5.0,
-            allow_gaps=False,
+            strict=True,
             actions=[final],
         )
         engine.register_sequence_rule(rule)
@@ -125,7 +125,7 @@ class TestStrictSequence:
                 SequenceStep(event_type=VnrWindowChangedMonitor, actions=[]),
             ],
             within_seconds=5.0,
-            allow_gaps=False,
+            strict=True,
             actions=[final],
         )
         engine.register_sequence_rule(rule)
@@ -146,7 +146,7 @@ class TestStrictSequence:
                 SequenceStep(event_type=VnrWindowFullscreenClosed, actions=[]),
             ],
             within_seconds=5.0,
-            allow_gaps=False,
+            strict=True,
             actions=[final],
         )
         engine.register_sequence_rule(rule)
@@ -168,7 +168,7 @@ class TestStrictSequence:
                 SequenceStep(event_type=VnrWindowFullscreenClosed, actions=[]),
             ],
             within_seconds=5.0,
-            allow_gaps=False,
+            strict=True,
             actions=[final],
         )
         engine.register_sequence_rule(rule)
@@ -181,7 +181,7 @@ class TestStrictSequence:
 
 
 # ===========================================================================
-# Loose sequences (allow_gaps=True)
+# Loose sequences (strict=False)
 # ===========================================================================
 
 class TestLooseSequence:
@@ -197,7 +197,7 @@ class TestLooseSequence:
                 SequenceStep(event_type=VnrWindowFullscreenClosed, actions=step_actions[1]),
             ],
             within_seconds=5.0,
-            allow_gaps=True,
+            strict=False,
             actions=final_actions,
         )
 
@@ -265,7 +265,7 @@ class TestLooseSequence:
                 SequenceStep(event_type=VnrWindowFullscreenClosed, actions=[]),
             ],
             within_seconds=1.0,
-            allow_gaps=True,
+            strict=False,
             actions=[final],
         )
         engine.register_sequence_rule(rule)
@@ -304,7 +304,7 @@ class TestLooseSequence:
                 SequenceStep(event_type=VnrWindowFullscreenClosed, actions=[]),
             ],
             within_seconds=5.0,
-            allow_gaps=True,
+            strict=False,
             actions=[final],
         )
         engine.register_sequence_rule(rule)
@@ -328,7 +328,7 @@ class TestLooseSequence:
                 SequenceStep(event_type=VnrWindowChangedMonitor, actions=[]),
             ],
             within_seconds=5.0,
-            allow_gaps=True,
+            strict=False,
             actions=[final],
         )
         engine.register_sequence_rule(rule)
@@ -355,12 +355,12 @@ class TestStrictVsLoose:
 
         engine_s, events_s, _ = make_engine()
         engine_s.register_sequence_rule(SequenceRuleConfig(
-            steps=steps, within_seconds=5.0, allow_gaps=False, actions=[final_s],
+            steps=steps, within_seconds=5.0, strict=True, actions=[final_s],
         ))
 
         engine_l, events_l, _ = make_engine()
         engine_l.register_sequence_rule(SequenceRuleConfig(
-            steps=steps, within_seconds=5.0, allow_gaps=True, actions=[final_l],
+            steps=steps, within_seconds=5.0, strict=False, actions=[final_l],
         ))
 
         for subj in [events_s, events_l]:
@@ -382,12 +382,12 @@ class TestStrictVsLoose:
 
         engine_s, events_s, _ = make_engine()
         engine_s.register_sequence_rule(SequenceRuleConfig(
-            steps=steps, within_seconds=5.0, allow_gaps=False, actions=[final_s],
+            steps=steps, within_seconds=5.0, strict=True, actions=[final_s],
         ))
 
         engine_l, events_l, _ = make_engine()
         engine_l.register_sequence_rule(SequenceRuleConfig(
-            steps=steps, within_seconds=5.0, allow_gaps=True, actions=[final_l],
+            steps=steps, within_seconds=5.0, strict=False, actions=[final_l],
         ))
 
         for subj in [events_s, events_l]:

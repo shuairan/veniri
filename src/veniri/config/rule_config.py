@@ -144,7 +144,7 @@ class SequenceStep(BaseModel):
 class SequenceRuleConfig(BaseModel):
     steps: list[SequenceStep]
     within_seconds: float
-    allow_gaps: bool = False
+    strict: bool = False
     actions: list[Action]
 
     _validate_actions = field_validator("actions", mode="before")(_validate_actions)
