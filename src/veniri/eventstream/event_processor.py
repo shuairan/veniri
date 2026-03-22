@@ -14,6 +14,7 @@ from veniri.eventstream.rule_engine import RuleEngine
 from veniri.logger import logger
 from veniri.state_tracker import StateTracker
 from veniri.veniri_events import (
+    VnrColumnStackFormed,
     VnrWindowChangedMonitor,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
@@ -47,13 +48,20 @@ class EventProcessor:
         self.events.pipe(
             of_type(VnrWindowChangedMonitor),
         ).subscribe(
-            on_next=lambda e: logger.info(f"Window {e.window.id}: output switched from {e.old_output} to {e.new_output}"),
+            on_next=lambda e: logger.info(f"Window {e.window.id}: "
+                                          f"output switched from {e.old_output} to {e.new_output}"),
         )
 
         self.events.pipe(
             of_type(VnrWindowFullscreenOpened, VnrWindowFullscreenClosed),
         ).subscribe(
             on_next=lambda e: logger.info(f"{e.__class__.__name__} = {e.window.id} in {e.output}"),
+        )
+
+        self.events.pipe(
+            of_type(VnrColumnStackFormed),
+        ).subscribe(
+            on_next=lambda e: logger.info(f"{e.__class__.__name__} = {e.column_index} in {e.output}"),
         )
 
         self.events.pipe(

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from niripy.events import WindowClosed, WindowOpenedOrChanged, WindowsChanged
-from niripy.models import Output, Window
+from niripy.models import Output, Window, WindowLayout
 
 from veniri.logger import logger
 
@@ -10,6 +10,7 @@ from veniri.logger import logger
 class WindowState:
     output: str
     is_fullscreen: bool
+    is_in_column_stack: bool = False
 
 
 class StateTracker:
@@ -19,6 +20,7 @@ class StateTracker:
         self.outputs: list[Output] = []
         self._window_states: dict[int, WindowState] = {}
         self.windows: dict[int, Window] = {}
+        self._window_scrolling_positions: dict[int, tuple[int, int] | None] = {}
 
     # --- High-level tracking (called from EventProcessor) ---
 
@@ -53,6 +55,7 @@ class StateTracker:
 
     def remove_window(self, window_id: int) -> None:
         self._window_states.pop(window_id, None)
+        self._window_scrolling_positions.pop(window_id, None)
 
     # --- Windows dict ---
 
@@ -65,9 +68,26 @@ class StateTracker:
             return [e.window.id]
         if isinstance(e, WindowClosed):
             self.windows.pop(e.id, None)
+            self._window_scrolling_positions.pop(e.id, None)
             return [e.id]
         logger.error(f"Unknown event type: {type(e).__name__}")
         return []
 
     def get_window(self, window_id: int) -> Window:
         return self.windows[window_id]
+
+    # --- Column tracking ---
+
+    def update_scrolling_positions(self, changes: list[tuple[int, WindowLayout]]) -> None:
+        """Update window positions in the scrolling layout from WindowLayoutsChanged changes."""
+        for wid, layout in changes:
+            self._window_scrolling_positions[wid] = layout.pos_in_scrolling_layout
+
+    def find_column_members(self, workspace_id: int, col_x: int) -> list[int]:
+        """Return window IDs in a specific column, sorted by row (col_y)."""
+        members: list[tuple[int, int]] = []
+        for wid, pos in self._window_scrolling_positions.items():
+            if pos is not None and wid in self.windows:
+                if self.windows[wid].workspace_id == workspace_id and pos[0] == col_x:
+                    members.append((pos[1], wid))
+        return [wid for _, wid in sorted(members)]

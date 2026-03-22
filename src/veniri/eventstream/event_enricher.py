@@ -20,6 +20,7 @@ from veniri.eventstream.functions import of_type
 from veniri.logger import logger
 from veniri.state_tracker import StateTracker
 from veniri.veniri_events import (
+    VnrColumnStackFormed,
     VnrWindowChangedMonitor,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
@@ -79,6 +80,15 @@ class EventEnricher:
             of_type(WindowLayoutsChanged),
             ops.debounce(0.1),
             ops.map(lambda e: detect_fullscreen_switch(self.state, e)),
+            ops.filter(lambda e: e is not None),
+        ).subscribe(
+            on_next=self.events.on_next,
+            on_error=lambda e: logger.error(f"Error: {e}"),
+        )
+
+        self.events.pipe(
+            of_type(WindowLayoutsChanged),
+            ops.map(lambda e: detect_column_stacks(self.state, e)),
             ops.filter(lambda e: e is not None),
         ).subscribe(
             on_next=self.events.on_next,
@@ -151,3 +161,50 @@ def detect_fullscreen_switch(
         return VnrWindowFullscreenClosed(window=active_window, output=active_output.name)
 
     return None
+
+
+def detect_column_stacks(
+    state: StateTracker, event: WindowLayoutsChanged,
+) -> VnrColumnStackFormed | None:
+    """Detect if a new column stack (2+ windows in one column) just formed.
+
+    Uses is_in_column_stack on WindowState to avoid re-firing when
+    an existing stack merely moves to a different column index.
+    """
+    # Remember old positions so we can unmark windows that left their column
+    changed_wids = {wid for wid, _ in event.changes}
+    old_positions = {wid: state._window_scrolling_positions.get(wid) for wid in changed_wids}
+
+    state.update_scrolling_positions(event.changes)
+
+    # Collect affected columns: both old and new positions of changed windows
+    affected_columns: set[tuple[int, int]] = set()  # (workspace_id, col_x)
+    for wid in changed_wids:
+        if wid not in state.windows:
+            continue
+        ws_id = state.windows[wid].workspace_id
+        new_pos = state._window_scrolling_positions.get(wid)
+        if new_pos is not None:
+            affected_columns.add((ws_id, new_pos[0]))
+        old_pos = old_positions.get(wid)
+        if old_pos is not None:
+            affected_columns.add((ws_id, old_pos[0]))
+
+    # Check only affected columns
+    result = None
+    for ws_id, col_x in affected_columns:
+        members = state.find_column_members(ws_id, col_x)
+
+        if len(members) >= 2:
+            if any(not state.get_window_state(wid).is_in_column_stack for wid in members):
+                for wid in members:
+                    state.get_window_state(wid).is_in_column_stack = True
+                windows = [state.windows[wid] for wid in members]
+                output = state.get_window_state(members[0]).output
+                result = VnrColumnStackFormed(column_index=col_x, windows=windows, output=output)
+        else:
+            # Column dissolved to < 2 — unmark remaining windows
+            for wid in members:
+                state.get_window_state(wid).is_in_column_stack = False
+
+    return result
