@@ -543,6 +543,24 @@ class TestDetectColumnDepartures:
         event = _layout_with_positions([(1, None)])
         detect_column_departures(state, event)
         assert state.get_window_state(1).previous_column_members == [2]
+        assert state.get_window_state(1).previous_column_position == 0
+
+    def test_previous_column_position_reflects_row_order(self):
+        """Window at row 2 in a 3-window stack should get position 1 (middle)."""
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        state.windows[2] = make_window(window_id=2)
+        state.windows[3] = make_window(window_id=3)
+        state._window_scrolling_positions[1] = (5, 1)
+        state._window_scrolling_positions[2] = (5, 2)
+        state._window_scrolling_positions[3] = (5, 3)
+        state.get_window_state(1).is_in_column_stack = True
+        state.get_window_state(2).is_in_column_stack = True
+        state.get_window_state(3).is_in_column_stack = True
+
+        event = _layout_with_positions([(2, None)])
+        detect_column_departures(state, event)
+        assert state.get_window_state(2).previous_column_position == 1
 
 
 # ===========================================================================
@@ -550,8 +568,9 @@ class TestDetectColumnDepartures:
 # ===========================================================================
 
 class TestRestoreToColumn:
-    def test_restores_when_active_and_has_previous_members(self):
-        from unittest.mock import MagicMock
+    def test_restores_to_bottom_position(self):
+        """Window was at position 2 (bottom) in a 3-window stack — no move-up needed."""
+        from unittest.mock import MagicMock, call
 
         from veniri.rules.actions import RestoreToColumn
 
@@ -560,6 +579,7 @@ class TestRestoreToColumn:
         state = StateTracker()
         state.active_window = win
         state.get_window_state(10).previous_column_members = [20, 30]
+        state.get_window_state(10).previous_column_position = 2
         niri = MagicMock()
 
         event = VnrWindowFullscreenClosed(window=win, output="DP-1")
@@ -567,6 +587,52 @@ class TestRestoreToColumn:
 
         niri.action.assert_called_once_with("consume-or-expel-window-left", id=10)
         assert state.get_window_state(10).previous_column_members is None
+        assert state.get_window_state(10).previous_column_position is None
+
+    def test_restores_to_top_position(self):
+        """Window was at position 0 (top) in a 3-window stack — moves up twice."""
+        from unittest.mock import MagicMock, call
+
+        from veniri.rules.actions import RestoreToColumn
+
+        action = RestoreToColumn()
+        win = make_window(window_id=10)
+        state = StateTracker()
+        state.active_window = win
+        state.get_window_state(10).previous_column_members = [20, 30]
+        state.get_window_state(10).previous_column_position = 0
+        niri = MagicMock()
+
+        event = VnrWindowFullscreenClosed(window=win, output="DP-1")
+        action.execute(event, niri, state)
+
+        assert niri.action.call_args_list == [
+            call("consume-or-expel-window-left", id=10),
+            call("move-window-up"),
+            call("move-window-up"),
+        ]
+
+    def test_restores_to_middle_position(self):
+        """Window was at position 1 (middle) in a 3-window stack — moves up once."""
+        from unittest.mock import MagicMock, call
+
+        from veniri.rules.actions import RestoreToColumn
+
+        action = RestoreToColumn()
+        win = make_window(window_id=10)
+        state = StateTracker()
+        state.active_window = win
+        state.get_window_state(10).previous_column_members = [20, 30]
+        state.get_window_state(10).previous_column_position = 1
+        niri = MagicMock()
+
+        event = VnrWindowFullscreenClosed(window=win, output="DP-1")
+        action.execute(event, niri, state)
+
+        assert niri.action.call_args_list == [
+            call("consume-or-expel-window-left", id=10),
+            call("move-window-up"),
+        ]
 
     def test_skips_when_window_not_active(self):
         from unittest.mock import MagicMock

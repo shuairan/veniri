@@ -26,6 +26,7 @@ class WindowState:
     is_fullscreen: bool
     is_in_column_stack: bool = False
     previous_column_members: list[int] | None = None
+    previous_column_position: int | None = None
 
 
 class StateTracker:
@@ -144,6 +145,7 @@ class StateTracker:
             # Genuine departure
             ws = self.get_window_state(wid)
             ws.previous_column_members = former_neighbors
+            ws.previous_column_position = former_members.index(wid)
             ws.is_in_column_stack = False
             results.append(ColumnChange(ColumnChangeKind.DEPARTED, wid, former_neighbors))
 

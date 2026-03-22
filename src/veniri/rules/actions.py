@@ -134,9 +134,17 @@ class RestoreToColumn(Action):
         if not ws.previous_column_members:
             return
 
+        stack_size = len(ws.previous_column_members) + 1
+        position = ws.previous_column_position if ws.previous_column_position is not None else 0
+        moves_up = stack_size - 1 - position
+
         logger.info(
             f"restore-to-column: restoring window {window_id} "
-            f"to column with {ws.previous_column_members}",
+            f"to column with {ws.previous_column_members} at position {position}",
         )
         niri.action("consume-or-expel-window-left", id=window_id)
+        for _ in range(moves_up):
+            niri.action("move-window-up")
+
         ws.previous_column_members = None
+        ws.previous_column_position = None
