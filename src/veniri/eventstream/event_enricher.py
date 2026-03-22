@@ -75,10 +75,8 @@ class EventEnricher:
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
-        # debounce: WindowLayoutsChanged fires multiple times for fullscreen switch to other monitor
         self.events.pipe(
             of_type(WindowLayoutsChanged),
-            ops.debounce(0.1),
             ops.map(lambda e: detect_fullscreen_switch(self.state, e)),
             ops.filter(lambda e: e is not None),
         ).subscribe(
