@@ -7,12 +7,6 @@ Supported event: `VnrWindowChangedMonitor`
 
 Automatically sets the column width when a window moves between outputs — so windows adapt to each monitor's preferred layout.
 
-### How it works
-
-1. veniri detects when a window moves to a different output (`VnrWindowChangedMonitor` event)
-2. The `apply-default-column-width` action looks up the target output in the `outputs` config
-3. It calls niri's `set-column-width` IPC action with the configured proportion
-
 ### Configuration
 
 Define per-output defaults in the `outputs` block and bind the action to the monitor-change event:
