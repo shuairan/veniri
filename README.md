@@ -1,9 +1,9 @@
 # veniri
 
-_veni, vidi, niri!_
- **V**ersatile **E**vents & **N**ative **I**PC **R**ules **I**nterface.
+_veni, vidi, niri!_  
 
-veniri is an automation daemon that watches niri's event stream and reacts to window and workspace changes — without writing a single line of code. You define rules in a KDL config file: when something happens, do something.
+ **V**ersatile **E**vents & **N**ative **I**PC **R**ules **I**nterface:  
+ veniri is an automation daemon that watches niri's event stream and reacts to window and workspace changes. You define rules in a KDL config file: when something happens, do something.
 
 ## How it works
 
@@ -44,7 +44,7 @@ sequences {
 veniri is configured via a `config.kdl` file.
 A full example with all available options is at [docs/config-example.kdl](docs/config-example.kdl).
 
-For details see: [Configuration](docs/Configuration.md), [Rules & Sequences](docs/Rules.md), [Features](docs/Features.md).
+For details see: [Configuration](docs/Configuration.md), [Features](docs/Features.md), [Examples](docs/Examples.md).
 
 > _Note: breaking changes are possible until a stable release._
 
