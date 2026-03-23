@@ -65,7 +65,7 @@ def _run(config_path: Path = _DEFAULT_CONFIG) -> None:
 
 _CONFIG_OPTION = typer.Option("--config", "-c", help="Path to config file")
 
-app = typer.Typer(name="veniri", help="niri automation daemon", invoke_without_command=True)
+app = typer.Typer(name="veniri", help="niri automation daemon")
 
 
 @app.callback(invoke_without_command=True)
