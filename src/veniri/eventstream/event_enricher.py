@@ -59,6 +59,18 @@ class EventEnricher:
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
+        # WindowFocusChanged is not emitted when a new window spawns and becomes focused.
+        # WindowOpenedOrChanged carries is_focused=True in that case — pick it up here.
+        self.events.pipe(
+            of_type(WindowOpenedOrChanged),
+            ops.filter(lambda e: e.window.is_focused),
+            ops.filter(lambda e: self.state.active_window is None
+                       or self.state.active_window.id != e.window.id),
+        ).subscribe(
+            on_next=self._on_focused_window_opened,
+            on_error=lambda e: logger.error(f"Error: {e}"),
+        )
+
         self.events.pipe(
             of_type(WorkspaceActivated),
             ops.map(self._on_workspace_activated),
@@ -130,6 +142,13 @@ class EventEnricher:
             logger.error(f"Error tracking window: {e}")
         return event.id
 
+    def _on_focused_window_opened(self, event: WindowOpenedOrChanged) -> None:
+        if self.state.active_output is not None:
+            self.state.track_focused_window(event.window, self.state.active_output)
+        else:
+            self.state.active_window = event.window
+        logger.info(f"Active window (from open): {event.window.id}")
+
     def _on_workspace_activated(self, event: WorkspaceActivated) -> str:
         try:
             output = self.niri.get_focused_output()
@@ -164,30 +183,30 @@ def detect_monitor_switch(
 def detect_fullscreen_switch(
     state: StateTracker, event: WindowLayoutsChanged,
 ) -> VnrWindowFullscreenOpened | VnrWindowFullscreenClosed | None:
-    """Detect if the active (focused) window entered or left fullscreen.
+    """Detect if any window entered or left fullscreen."""
 
-    Only tracks the currently focused window. Fullscreen changes triggered
-    externally on non-focused windows (e.g. via niri msg) are not detected.
-    """
-    active_window = state.active_window
-    active_output = state.active_output
-    if not active_window or not active_output or not active_output.logical:
-        return None
+    for window_id, layout in event.changes:
+        window = state.windows.get(window_id)
+        if window is None:
+            continue
+        ws = state.get_window_state(window_id)
+        output = next((o for o in state.outputs if o.name == ws.output), None)
+        # Fall back to active_output for the focused window when output is not yet tracked
+        if output is None and state.active_window and state.active_window.id == window_id:
+            output = state.active_output
+        if output is None or output.logical is None:
+            continue
 
-    layout = next((layout for wid, layout in event.changes if wid == active_window.id), None)
-    if layout is None:
-        return None
+        output_size = (output.logical.width, output.logical.height)
+        was_fullscreen = ws.is_fullscreen
 
-    output_size = (active_output.logical.width, active_output.logical.height)
-    was_fullscreen = state.get_window_state(active_window.id).is_fullscreen
+        if layout.window_size == output_size and not was_fullscreen:
+            state.update_window_fullscreen(window_id, is_fullscreen=True)
+            return VnrWindowFullscreenOpened(window=window, output=output.name)
 
-    if layout and layout.window_size == output_size:
-        state.update_window_fullscreen(active_window.id, is_fullscreen=True)
-        return VnrWindowFullscreenOpened(window=active_window, output=active_output.name)
-
-    if was_fullscreen and (not layout or layout.window_size != output_size):
-        state.update_window_fullscreen(active_window.id, is_fullscreen=False)
-        return VnrWindowFullscreenClosed(window=active_window, output=active_output.name)
+        if was_fullscreen and layout.window_size != output_size:
+            state.update_window_fullscreen(window_id, is_fullscreen=False)
+            return VnrWindowFullscreenClosed(window=window, output=output.name)
 
     return None
 
