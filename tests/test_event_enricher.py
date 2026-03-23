@@ -1,12 +1,25 @@
 """Tests for the pure detection functions in event_enricher."""
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from conftest import make_window
 
-from veniri.eventstream.event_enricher import detect_fullscreen_switch, detect_monitor_switch
+from veniri.eventstream.event_enricher import (
+    detect_column_departures,
+    detect_column_formations,
+    detect_fullscreen_switch,
+    detect_monitor_switch,
+    make_column_fullscreen_correlator,
+)
 from veniri.state_tracker import StateTracker
-from veniri.veniri_events import VnrWindowChangedMonitor, VnrWindowFullscreenClosed, VnrWindowFullscreenOpened
+from veniri.veniri_events import (
+    VnrColumnStackFormed,
+    VnrWindowChangedMonitor,
+    VnrWindowFullscreenClosed,
+    VnrWindowFullscreenOpened,
+    VnrWindowLeftColumnStack,
+    VnrWindowLeftColumnToFullscreen,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -226,3 +239,514 @@ class TestDetectFullscreenSwitch:
         event = _layout_changed_empty()
 
         assert detect_fullscreen_switch(state, event) is None
+
+
+# ===========================================================================
+# detect_column_stacks
+# ===========================================================================
+
+def _layout_with_positions(changes: list[tuple[int, tuple[int, int] | None]]):
+    """Create a WindowLayoutsChanged mock with column positions."""
+    layout_changes = []
+    for wid, pos in changes:
+        layout = MagicMock()
+        layout.pos_in_scrolling_layout = pos
+        layout_changes.append((wid, layout))
+    event = MagicMock()
+    event.changes = layout_changes
+    return event
+
+
+def _process_layout_event(state, event):
+    """Call both detection functions in pipeline order (departures update positions first)."""
+    departures = detect_column_departures(state, event)
+    formation = detect_column_formations(state, event)
+    return departures, formation
+
+
+class TestDetectColumnFormations:
+    def test_returns_none_for_single_window_in_column(self):
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        event = _layout_with_positions([(1, (3, 1))])
+
+        _, formation = _process_layout_event(state, event)
+        assert formation is None
+        assert state.get_window_state(1).is_in_column_stack is False
+
+    def test_detects_stack_when_second_window_joins(self):
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        state.windows[2] = make_window(window_id=2)
+        state._window_scrolling_positions[1] = (3, 1)
+
+        event = _layout_with_positions([(2, (3, 2))])
+        _, formation = _process_layout_event(state, event)
+
+        assert isinstance(formation, VnrColumnStackFormed)
+        assert formation.column_index == 3
+        assert len(formation.windows) == 2
+        assert state.get_window_state(1).is_in_column_stack is True
+        assert state.get_window_state(2).is_in_column_stack is True
+
+    def test_detects_stack_when_both_windows_arrive_at_once(self):
+        """WindowLayoutsChanged contains both windows in one event (e.g. new window opens)."""
+        state = StateTracker()
+        state.windows[33] = make_window(window_id=33, workspace_id=2)
+        state.windows[34] = make_window(window_id=34, workspace_id=2)
+
+        event = _layout_with_positions([(33, (5, 1)), (34, (5, 2))])
+        _, formation = _process_layout_event(state, event)
+
+        assert isinstance(formation, VnrColumnStackFormed)
+        assert formation.column_index == 5
+        assert len(formation.windows) == 2
+
+    def test_no_refire_when_column_already_stacked(self):
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        state.windows[2] = make_window(window_id=2)
+        state._window_scrolling_positions[1] = (3, 1)
+        state._window_scrolling_positions[2] = (3, 2)
+        state.get_window_state(1).is_in_column_stack = True
+        state.get_window_state(2).is_in_column_stack = True
+
+        event = _layout_with_positions([(2, (3, 2))])
+        departure, formation = _process_layout_event(state, event)
+        assert departure is None
+        assert formation is None
+
+    def test_no_refire_when_stack_moves_to_different_column(self):
+        """Stack [24, 20] moves from column 5 to column 6 — no new event."""
+        state = StateTracker()
+        state.windows[24] = make_window(window_id=24)
+        state.windows[20] = make_window(window_id=20)
+        state.windows[39] = make_window(window_id=39)
+        state._window_scrolling_positions[24] = (5, 1)
+        state._window_scrolling_positions[20] = (5, 2)
+        state._window_scrolling_positions[39] = (6, 1)
+        state.get_window_state(24).is_in_column_stack = True
+        state.get_window_state(20).is_in_column_stack = True
+
+        event = _layout_with_positions([
+            (39, (5, 1)), (24, (6, 1)), (20, (6, 2)),
+        ])
+        departure, formation = _process_layout_event(state, event)
+        assert departure is None
+        assert formation is None
+        assert state.get_window_state(39).is_in_column_stack is False
+        assert state.get_window_state(24).is_in_column_stack is True
+        assert state.get_window_state(20).is_in_column_stack is True
+
+    def test_no_refire_while_stack_scrolls_past_windows(self):
+        """Stack moves from col 5 → 6 → 7 — no new events each step."""
+        state = StateTracker()
+        state.windows[24] = make_window(window_id=24)
+        state.windows[20] = make_window(window_id=20)
+        state.windows[37] = make_window(window_id=37)
+        state.windows[38] = make_window(window_id=38)
+        state._window_scrolling_positions[24] = (5, 1)
+        state._window_scrolling_positions[20] = (5, 2)
+        state._window_scrolling_positions[37] = (6, 1)
+        state._window_scrolling_positions[38] = (7, 1)
+        state.get_window_state(24).is_in_column_stack = True
+        state.get_window_state(20).is_in_column_stack = True
+
+        event = _layout_with_positions([
+            (37, (5, 1)), (24, (6, 1)), (20, (6, 2)),
+        ])
+        _, formation = _process_layout_event(state, event)
+        assert formation is None
+
+        event = _layout_with_positions([
+            (38, (6, 1)), (24, (7, 1)), (20, (7, 2)),
+        ])
+        _, formation = _process_layout_event(state, event)
+        assert formation is None
+
+    def test_returns_none_for_windows_in_different_columns(self):
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        state.windows[2] = make_window(window_id=2)
+        state._window_scrolling_positions[1] = (2, 1)
+
+        event = _layout_with_positions([(2, (3, 1))])
+        _, formation = _process_layout_event(state, event)
+        assert formation is None
+
+    def test_same_column_index_different_workspaces_not_grouped(self):
+        """Windows on different workspaces with the same col_x are separate columns."""
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1, workspace_id=2)
+        state.windows[2] = make_window(window_id=2, workspace_id=3)
+        state._window_scrolling_positions[1] = (5, 1)
+
+        event = _layout_with_positions([(2, (5, 1))])
+        _, formation = _process_layout_event(state, event)
+        assert formation is None
+
+    def test_detects_stack_despite_other_workspace_at_same_column(self):
+        """A column stack on workspace 2 is detected even when workspace 3 also uses col_x=5."""
+        state = StateTracker()
+        state.windows[10] = make_window(window_id=10, workspace_id=3)
+        state.windows[33] = make_window(window_id=33, workspace_id=2)
+        state.windows[34] = make_window(window_id=34, workspace_id=2)
+        state._window_scrolling_positions[10] = (5, 1)
+        state._window_scrolling_positions[33] = (5, 1)
+
+        event = _layout_with_positions([(34, (5, 2))])
+        _, formation = _process_layout_event(state, event)
+
+        assert isinstance(formation, VnrColumnStackFormed)
+        assert formation.column_index == 5
+        assert len(formation.windows) == 2
+        assert all(w.workspace_id == 2 for w in formation.windows)
+
+    def test_windows_in_result_sorted_by_row(self):
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        state.windows[2] = make_window(window_id=2)
+        state._window_scrolling_positions[2] = (3, 1)
+
+        event = _layout_with_positions([(1, (3, 2))])
+        _, formation = _process_layout_event(state, event)
+
+        assert isinstance(formation, VnrColumnStackFormed)
+        assert formation.windows[0].id == 2
+        assert formation.windows[1].id == 1
+
+    def test_updates_positions_even_when_no_stack_formed(self):
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        event = _layout_with_positions([(1, (5, 1))])
+
+        _process_layout_event(state, event)
+        assert state._window_scrolling_positions[1] == (5, 1)
+
+    def test_redetects_after_stack_dissolved_and_reformed(self):
+        """Stack dissolves (with departure), then reforms — should fire again."""
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        state.windows[2] = make_window(window_id=2)
+
+        # Form stack
+        event = _layout_with_positions([(1, (3, 1)), (2, (3, 2))])
+        _, formation = _process_layout_event(state, event)
+        assert isinstance(formation, VnrColumnStackFormed)
+
+        # Dissolve: window 2 moves to its own column
+        event = _layout_with_positions([(2, (4, 1))])
+        _process_layout_event(state, event)
+        assert state.get_window_state(1).is_in_column_stack is False
+        assert state.get_window_state(2).is_in_column_stack is False
+
+        # Reform: window 2 joins back
+        event = _layout_with_positions([(2, (3, 2))])
+        _, formation = _process_layout_event(state, event)
+        assert isinstance(formation, VnrColumnStackFormed)
+
+
+class TestDetectColumnDepartures:
+    def test_emits_departure_when_window_leaves_tiling_layout(self):
+        """Window goes fullscreen: pos becomes None, departure event emitted, remaining window unmarked."""
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        state.windows[2] = make_window(window_id=2)
+        state._window_scrolling_positions[1] = (3, 1)
+        state._window_scrolling_positions[2] = (3, 2)
+        state.get_window_state(1).is_in_column_stack = True
+        state.get_window_state(2).is_in_column_stack = True
+
+        event = _layout_with_positions([(1, None)])
+        departure = detect_column_departures(state, event)
+
+        assert departure is not None
+        assert departure.window.id == 1
+        assert [w.id for w in departure.former_neighbors] == [2]
+        assert state._window_scrolling_positions[1] is None
+        assert state.get_window_state(1).is_in_column_stack is False
+        assert state.get_window_state(1).previous_column_members == [2]
+        # Window 2 is now alone — should be unmarked
+        assert state.get_window_state(2).is_in_column_stack is False
+
+    def test_emits_departure_when_window_moves_to_different_column(self):
+        """Window moves from stacked column to a new column."""
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        state.windows[2] = make_window(window_id=2)
+        state._window_scrolling_positions[1] = (3, 1)
+        state._window_scrolling_positions[2] = (3, 2)
+        state.get_window_state(1).is_in_column_stack = True
+        state.get_window_state(2).is_in_column_stack = True
+
+        event = _layout_with_positions([(2, (4, 1))])
+        departure = detect_column_departures(state, event)
+
+        assert departure is not None
+        assert departure.window.id == 2
+        assert [w.id for w in departure.former_neighbors] == [1]
+        assert state.get_window_state(2).previous_column_members == [1]
+
+    def test_no_departure_for_unstacked_window(self):
+        """A window not in a column stack should not emit departure when moving."""
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        state._window_scrolling_positions[1] = (3, 1)
+
+        event = _layout_with_positions([(1, (4, 1))])
+        assert detect_column_departures(state, event) is None
+
+    def test_no_departure_when_stack_moves_together(self):
+        """Stack moves from col 5 to col 6 — not a departure."""
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        state.windows[2] = make_window(window_id=2)
+        state._window_scrolling_positions[1] = (5, 1)
+        state._window_scrolling_positions[2] = (5, 2)
+        state.get_window_state(1).is_in_column_stack = True
+        state.get_window_state(2).is_in_column_stack = True
+
+        event = _layout_with_positions([(1, (6, 1)), (2, (6, 2))])
+        assert detect_column_departures(state, event) is None
+
+    def test_departure_from_three_window_stack(self):
+        """One window leaves a 3-window stack: departure for leaver, stack of 2 remains."""
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        state.windows[2] = make_window(window_id=2)
+        state.windows[3] = make_window(window_id=3)
+        state._window_scrolling_positions[1] = (5, 1)
+        state._window_scrolling_positions[2] = (5, 2)
+        state._window_scrolling_positions[3] = (5, 3)
+        state.get_window_state(1).is_in_column_stack = True
+        state.get_window_state(2).is_in_column_stack = True
+        state.get_window_state(3).is_in_column_stack = True
+
+        event = _layout_with_positions([(3, (6, 1))])
+        departure = detect_column_departures(state, event)
+
+        assert departure is not None
+        assert departure.window.id == 3
+        assert sorted(w.id for w in departure.former_neighbors) == [1, 2]
+        assert state.get_window_state(3).previous_column_members == [1, 2]
+        # Remaining 2 still form a stack
+        assert state.get_window_state(1).is_in_column_stack is True
+        assert state.get_window_state(2).is_in_column_stack is True
+
+    def test_previous_column_members_set_on_departure(self):
+        """Previous column members should be stored in state on departure."""
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        state.windows[2] = make_window(window_id=2)
+        state._window_scrolling_positions[1] = (3, 1)
+        state._window_scrolling_positions[2] = (3, 2)
+        state.get_window_state(1).is_in_column_stack = True
+        state.get_window_state(2).is_in_column_stack = True
+
+        event = _layout_with_positions([(1, None)])
+        detect_column_departures(state, event)
+        assert state.get_window_state(1).previous_column_members == [2]
+        assert state.get_window_state(1).previous_column_position == 0
+
+    def test_previous_column_position_reflects_row_order(self):
+        """Window at row 2 in a 3-window stack should get position 1 (middle)."""
+        state = StateTracker()
+        state.windows[1] = make_window(window_id=1)
+        state.windows[2] = make_window(window_id=2)
+        state.windows[3] = make_window(window_id=3)
+        state._window_scrolling_positions[1] = (5, 1)
+        state._window_scrolling_positions[2] = (5, 2)
+        state._window_scrolling_positions[3] = (5, 3)
+        state.get_window_state(1).is_in_column_stack = True
+        state.get_window_state(2).is_in_column_stack = True
+        state.get_window_state(3).is_in_column_stack = True
+
+        event = _layout_with_positions([(2, None)])
+        detect_column_departures(state, event)
+        assert state.get_window_state(2).previous_column_position == 1
+
+
+# ===========================================================================
+# RestoreToColumn action
+# ===========================================================================
+
+class TestCorrelateColumnFullscreen:
+    def _departure(self, window_id=1):
+        return VnrWindowLeftColumnStack(
+            window=make_window(window_id=window_id),
+            former_neighbors=[make_window(window_id=20)],
+            output="DP-1",
+        )
+
+    def _fullscreen(self, window_id=1):
+        return VnrWindowFullscreenOpened(
+            window=make_window(window_id=window_id),
+            output="DP-1",
+        )
+
+    def test_emits_when_departure_then_fullscreen_same_window(self):
+        state = StateTracker()
+        state.get_window_state(1).previous_column_position = 0
+        correlator = make_column_fullscreen_correlator(state)
+
+        pending = correlator(None, self._departure())
+        assert isinstance(pending, tuple)
+        assert isinstance(pending[0], VnrWindowLeftColumnStack)
+
+        result = correlator(pending, self._fullscreen())
+        assert isinstance(result, VnrWindowLeftColumnToFullscreen)
+        assert result.window.id == 1
+        assert result.column_position == 0
+
+    def test_returns_none_when_fullscreen_for_different_window(self):
+        state = StateTracker()
+        correlator = make_column_fullscreen_correlator(state)
+
+        pending = correlator(None, self._departure(window_id=1))
+        result = correlator(pending, self._fullscreen(window_id=99))
+        assert result is None
+
+    def test_returns_none_when_fullscreen_without_prior_departure(self):
+        state = StateTracker()
+        correlator = make_column_fullscreen_correlator(state)
+
+        result = correlator(None, self._fullscreen())
+        assert result is None
+
+    def test_uses_position_from_state(self):
+        state = StateTracker()
+        state.get_window_state(1).previous_column_position = 2
+        correlator = make_column_fullscreen_correlator(state)
+
+        pending = correlator(None, self._departure())
+        result = correlator(pending, self._fullscreen())
+        assert isinstance(result, VnrWindowLeftColumnToFullscreen)
+        assert result.column_position == 2
+
+    @patch("veniri.eventstream.event_enricher.time")
+    def test_returns_none_when_fullscreen_arrives_too_late(self, mock_time):
+        """Fullscreen event after max_delay should not correlate."""
+        mock_time.monotonic.side_effect = [100.0, 101.0]  # 1s apart > 0.5s default
+        state = StateTracker()
+        state.get_window_state(1).previous_column_position = 0
+        correlator = make_column_fullscreen_correlator(state)
+
+        pending = correlator(None, self._departure())
+        result = correlator(pending, self._fullscreen())
+        assert result is None
+
+    @patch("veniri.eventstream.event_enricher.time")
+    def test_correlates_within_time_limit(self, mock_time):
+        """Fullscreen event within max_delay should correlate."""
+        mock_time.monotonic.side_effect = [100.0, 100.3]  # 0.3s apart < 0.5s default
+        state = StateTracker()
+        state.get_window_state(1).previous_column_position = 0
+        correlator = make_column_fullscreen_correlator(state)
+
+        pending = correlator(None, self._departure())
+        result = correlator(pending, self._fullscreen())
+        assert isinstance(result, VnrWindowLeftColumnToFullscreen)
+
+
+class TestRestoreToColumn:
+    def test_restores_to_bottom_position(self):
+        """Window was at position 2 (bottom) in a 3-window stack — no move-up needed."""
+        from unittest.mock import MagicMock, call
+
+        from veniri.rules.actions import RestoreToColumn
+
+        action = RestoreToColumn()
+        win = make_window(window_id=10)
+        state = StateTracker()
+        state.active_window = win
+        state.get_window_state(10).previous_column_members = [20, 30]
+        state.get_window_state(10).previous_column_position = 2
+        niri = MagicMock()
+
+        event = VnrWindowFullscreenClosed(window=win, output="DP-1")
+        action.execute(event, niri, state)
+
+        niri.action.assert_called_once_with("consume-or-expel-window-left", id=10)
+        assert state.get_window_state(10).previous_column_members is None
+        assert state.get_window_state(10).previous_column_position is None
+
+    def test_restores_to_top_position(self):
+        """Window was at position 0 (top) in a 3-window stack — moves up twice."""
+        from unittest.mock import MagicMock, call
+
+        from veniri.rules.actions import RestoreToColumn
+
+        action = RestoreToColumn()
+        win = make_window(window_id=10)
+        state = StateTracker()
+        state.active_window = win
+        state.get_window_state(10).previous_column_members = [20, 30]
+        state.get_window_state(10).previous_column_position = 0
+        niri = MagicMock()
+
+        event = VnrWindowFullscreenClosed(window=win, output="DP-1")
+        action.execute(event, niri, state)
+
+        assert niri.action.call_args_list == [
+            call("consume-or-expel-window-left", id=10),
+            call("move-window-up"),
+            call("move-window-up"),
+        ]
+
+    def test_restores_to_middle_position(self):
+        """Window was at position 1 (middle) in a 3-window stack — moves up once."""
+        from unittest.mock import MagicMock, call
+
+        from veniri.rules.actions import RestoreToColumn
+
+        action = RestoreToColumn()
+        win = make_window(window_id=10)
+        state = StateTracker()
+        state.active_window = win
+        state.get_window_state(10).previous_column_members = [20, 30]
+        state.get_window_state(10).previous_column_position = 1
+        niri = MagicMock()
+
+        event = VnrWindowFullscreenClosed(window=win, output="DP-1")
+        action.execute(event, niri, state)
+
+        assert niri.action.call_args_list == [
+            call("consume-or-expel-window-left", id=10),
+            call("move-window-up"),
+        ]
+
+    def test_skips_when_window_not_active(self):
+        from unittest.mock import MagicMock
+
+        from veniri.rules.actions import RestoreToColumn
+
+        action = RestoreToColumn()
+        win = make_window(window_id=10)
+        other_win = make_window(window_id=99)
+        state = StateTracker()
+        state.active_window = other_win  # different window is active
+        state.get_window_state(10).previous_column_members = [20, 30]
+        niri = MagicMock()
+
+        event = VnrWindowFullscreenClosed(window=win, output="DP-1")
+        action.execute(event, niri, state)
+
+        niri.action.assert_not_called()
+        # previous_column_members NOT cleared — might still be useful
+        assert state.get_window_state(10).previous_column_members == [20, 30]
+
+    def test_skips_when_no_previous_members(self):
+        from unittest.mock import MagicMock
+
+        from veniri.rules.actions import RestoreToColumn
+
+        action = RestoreToColumn()
+        win = make_window(window_id=10)
+        state = StateTracker()
+        state.active_window = win
+        niri = MagicMock()
+
+        event = VnrWindowFullscreenClosed(window=win, output="DP-1")
+        action.execute(event, niri, state)
+
+        niri.action.assert_not_called()

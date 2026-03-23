@@ -24,3 +24,22 @@ class VnrWindowFullscreenOpened(VeniriEvent):
 class VnrWindowFullscreenClosed(VeniriEvent):
     window: Window
     output: str
+
+
+class VnrColumnStackFormed(VeniriEvent):
+    column_index: int
+    windows: list[Window]
+    output: str
+
+
+class VnrWindowLeftColumnStack(VeniriEvent):
+    window: Window
+    former_neighbors: list[Window]
+    output: str
+
+
+class VnrWindowLeftColumnToFullscreen(VeniriEvent):
+    window: Window
+    former_neighbors: list[Window]
+    column_position: int
+    output: str

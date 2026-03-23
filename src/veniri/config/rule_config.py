@@ -147,8 +147,14 @@ class SequenceStep(BaseModel):
 class SequenceRuleConfig(BaseModel):
     name: str | None = None
     steps: list[SequenceStep]
-    within_seconds: float
+    within_seconds: float | None = None
     strict: bool = False
     actions: list[Action]
+    break_on: list[type[AnyEvent]] = []
 
     _validate_actions = field_validator("actions", mode="before")(_validate_actions)
+
+    @field_validator("break_on", mode="before")
+    @classmethod
+    def _validate_break_on(cls, v: Any) -> list[type[AnyEvent]]:
+        return [_resolve_event_type(item) for item in (v or [])]

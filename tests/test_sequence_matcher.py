@@ -8,6 +8,7 @@ from veniri.veniri_events import (
     VnrWindowChangedMonitor,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
+    VnrWindowLeftColumnToFullscreen,
 )
 
 
@@ -318,6 +319,27 @@ class TestLooseSequence:
         events.on_next(VnrWindowFullscreenClosed(window=win, output="DP-1"))
         assert len(final.calls) == 1
 
+    def test_fires_without_timeout(self):
+        """Sequences without within_seconds have no timeout."""
+        engine, events, _ = make_engine()
+        final = make_action("done")
+
+        rule = SequenceRuleConfig(
+            steps=[
+                SequenceStep(event_type=VnrWindowFullscreenOpened, actions=[]),
+                SequenceStep(event_type=VnrWindowFullscreenClosed, actions=[]),
+            ],
+            within_seconds=None,
+            strict=False,
+            actions=[final],
+        )
+        engine.register_sequence_rule(rule)
+
+        win = make_window()
+        events.on_next(VnrWindowFullscreenOpened(window=win, output="DP-1"))
+        events.on_next(VnrWindowFullscreenClosed(window=win, output="DP-1"))
+        assert len(final.calls) == 1
+
     def test_different_event_types_across_steps(self):
         engine, events, _ = make_engine()
         final = make_action("done")
@@ -397,3 +419,93 @@ class TestStrictVsLoose:
 
         assert len(final_s.calls) == 0  # strict: noise resets sequence
         assert len(final_l.calls) == 1  # loose: ignores noise, completes
+
+
+# ===========================================================================
+# Break mechanism
+# ===========================================================================
+
+class TestBreakOn:
+    def _restore_rule(self, *, break_on=None, final_actions=None):
+        if final_actions is None:
+            final_actions = [make_action("final")]
+        return SequenceRuleConfig(
+            steps=[
+                SequenceStep(event_type=VnrWindowLeftColumnToFullscreen, actions=[]),
+                SequenceStep(event_type=VnrWindowFullscreenClosed, actions=[]),
+            ],
+            within_seconds=5.0,
+            actions=final_actions,
+            break_on=break_on or [],
+        )
+
+    def _column_fullscreen_event(self, window_id=1):
+        return VnrWindowLeftColumnToFullscreen(
+            window=make_window(window_id=window_id),
+            former_neighbors=[make_window(window_id=20)],
+            column_position=0,
+            output="DP-1",
+        )
+
+    def test_completes_without_break_event(self):
+        engine, events, _ = make_engine()
+        final = make_action("done")
+        rule = self._restore_rule(
+            break_on=[VnrWindowChangedMonitor],
+            final_actions=[final],
+        )
+        engine.register_sequence_rule(rule)
+
+        events.on_next(self._column_fullscreen_event())
+        events.on_next(VnrWindowFullscreenClosed(window=make_window(), output="DP-1"))
+        assert len(final.calls) == 1
+
+    def test_break_resets_in_progress_sequence(self):
+        engine, events, _ = make_engine()
+        final = make_action("done")
+        rule = self._restore_rule(
+            break_on=[VnrWindowChangedMonitor],
+            final_actions=[final],
+        )
+        engine.register_sequence_rule(rule)
+
+        events.on_next(self._column_fullscreen_event())
+        # Break event resets the sequence
+        events.on_next(make_monitor_event(old_output="DP-1", new_output="DP-2"))
+        events.on_next(VnrWindowFullscreenClosed(window=make_window(), output="DP-1"))
+        assert len(final.calls) == 0
+
+    def test_break_does_not_affect_step_zero(self):
+        """Break events before the sequence starts should not interfere."""
+        engine, events, _ = make_engine()
+        final = make_action("done")
+        rule = self._restore_rule(
+            break_on=[VnrWindowChangedMonitor],
+            final_actions=[final],
+        )
+        engine.register_sequence_rule(rule)
+
+        # Break event before sequence starts — should be ignored
+        events.on_next(make_monitor_event(old_output="A", new_output="B"))
+        events.on_next(self._column_fullscreen_event())
+        events.on_next(VnrWindowFullscreenClosed(window=make_window(), output="DP-1"))
+        assert len(final.calls) == 1
+
+    def test_sequence_restarts_after_break(self):
+        """After a break, the sequence can start fresh."""
+        engine, events, _ = make_engine()
+        final = make_action("done")
+        rule = self._restore_rule(
+            break_on=[VnrWindowChangedMonitor],
+            final_actions=[final],
+        )
+        engine.register_sequence_rule(rule)
+
+        # First attempt: broken
+        events.on_next(self._column_fullscreen_event())
+        events.on_next(make_monitor_event(old_output="A", new_output="B"))
+
+        # Second attempt: completes
+        events.on_next(self._column_fullscreen_event())
+        events.on_next(VnrWindowFullscreenClosed(window=make_window(), output="DP-1"))
+        assert len(final.calls) == 1

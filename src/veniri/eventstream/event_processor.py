@@ -14,9 +14,12 @@ from veniri.eventstream.rule_engine import RuleEngine
 from veniri.logger import logger
 from veniri.state_tracker import StateTracker
 from veniri.veniri_events import (
+    VnrColumnStackFormed,
     VnrWindowChangedMonitor,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
+    VnrWindowLeftColumnStack,
+    VnrWindowLeftColumnToFullscreen,
 )
 
 
@@ -47,13 +50,38 @@ class EventProcessor:
         self.events.pipe(
             of_type(VnrWindowChangedMonitor),
         ).subscribe(
-            on_next=lambda e: logger.info(f"Window {e.window.id}: output switched from {e.old_output} to {e.new_output}"),
+            on_next=lambda e: logger.info(f"Window {e.window.id}: "
+                                          f"output switched from {e.old_output} to {e.new_output}"),
         )
 
         self.events.pipe(
             of_type(VnrWindowFullscreenOpened, VnrWindowFullscreenClosed),
         ).subscribe(
             on_next=lambda e: logger.info(f"{e.__class__.__name__} = {e.window.id} in {e.output}"),
+        )
+
+        self.events.pipe(
+            of_type(VnrColumnStackFormed),
+        ).subscribe(
+            on_next=lambda e: logger.info(f"{e.__class__.__name__} = {e.column_index} in {e.output}"),
+        )
+
+        self.events.pipe(
+            of_type(VnrWindowLeftColumnStack),
+        ).subscribe(
+            on_next=lambda e: logger.info(
+                f"{e.__class__.__name__}: window {e.window.id} "
+                f"left column (neighbors: {[w.id for w in e.former_neighbors]})",
+            ),
+        )
+
+        self.events.pipe(
+            of_type(VnrWindowLeftColumnToFullscreen),
+        ).subscribe(
+            on_next=lambda e: logger.info(
+                f"{e.__class__.__name__}: window {e.window.id} "
+                f"left column to fullscreen (position: {e.column_position})",
+            ),
         )
 
         self.events.pipe(

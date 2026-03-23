@@ -78,3 +78,20 @@ rules {
     }
 }
 ```
+
+### Restore window to column after fullscreen
+
+When the focused window leaves a column stack to go fullscreen, veniri remembers its position. `restore-to-column` puts it back when fullscreen closes:
+
+```kdl
+sequences {
+  sequence name="fullscreen-restore-column" {
+      on "VnrWindowLeftColumnToFullscreen"
+      on "VnrWindowFullscreenClosed"
+      break "WindowClosed"
+      restore-to-column
+  }
+}
+```
+
+This only applies to the **active (focused) window**. If the window was not in a column stack before going fullscreen, the action has no effect.

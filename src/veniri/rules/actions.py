@@ -8,8 +8,10 @@ from niripy.instances import ActionCmd
 from pydantic import BaseModel
 
 from veniri.config.output_config import OutputsConfig
+from veniri.logger import logger
 from veniri.rules.types import Action
-from veniri.veniri_events import AnyEvent, VeniriEvent, VnrWindowChangedMonitor
+from veniri.state_tracker import StateTracker
+from veniri.veniri_events import AnyEvent, VeniriEvent, VnrWindowChangedMonitor, VnrWindowFullscreenClosed
 
 
 class ApplyDefaultColumnWidthAction(Action):
@@ -18,7 +20,7 @@ class ApplyDefaultColumnWidthAction(Action):
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (VnrWindowChangedMonitor,)
 
-    def execute(self, event: AnyEvent, niri: Instance) -> None:
+    def execute(self, event: AnyEvent, niri: Instance, state: StateTracker | None = None) -> None:
         if not isinstance(event, VnrWindowChangedMonitor):
             return
         if self.outputs_config is None:
@@ -38,7 +40,7 @@ class NiriCmd(Action):
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (NiriEvent, VeniriEvent)
 
-    def execute(self, event: AnyEvent, niri: Instance) -> None:
+    def execute(self, event: AnyEvent, niri: Instance, state: StateTracker | None = None) -> None:
         params = NiriCmd.resolve_params(event, self.params)
         niri.action(self.cmd, **params)
 
@@ -89,7 +91,7 @@ class SetWindowSize(Action):
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (NiriEvent, VeniriEvent)
 
-    def execute(self, event: AnyEvent, niri: Instance) -> None:
+    def execute(self, event: AnyEvent, niri: Instance, state: StateTracker | None = None) -> None:
         if self.width is not None:
             niri.action("set-window-width", change=_parse_size_change(self.width))
         if self.height is not None:
@@ -103,5 +105,48 @@ class SpawnSh(Action):
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (NiriEvent, VeniriEvent)
 
-    def execute(self, event: AnyEvent, niri: Instance) -> None:
+    def execute(self, event: AnyEvent, niri: Instance, state: StateTracker | None = None) -> None:
         subprocess.run(["/bin/sh", "-c", self.cmd], check=False, **self.params)  # noqa: S603
+
+
+class RestoreToColumn(Action):
+    """Restore a window to its former column stack after leaving fullscreen.
+
+    Only acts when the window is still the active (focused) window. This
+    pairs with detect_fullscreen_switch, which also only tracks the active
+    window — so externally triggered fullscreen changes are not covered.
+    Clears previous_column_members from state after restoring.
+    """
+
+    def supported_events(self) -> tuple[type[AnyEvent], ...]:
+        return (VnrWindowFullscreenClosed,)
+
+    def execute(self, event: AnyEvent, niri: Instance, state: StateTracker | None = None) -> None:
+        if not isinstance(event, VnrWindowFullscreenClosed) or state is None:
+            return
+
+        window_id = event.window.id
+
+        # Cancel if the window is no longer focused
+        if state.active_window is None or state.active_window.id != window_id:
+            logger.info(f"restore-to-column: window {window_id} is no longer active, skipping")
+            return
+
+        ws = state.get_window_state(window_id)
+        if not ws.previous_column_members:
+            return
+
+        stack_size = len(ws.previous_column_members) + 1
+        position = ws.previous_column_position if ws.previous_column_position is not None else 0
+        moves_up = stack_size - 1 - position
+
+        logger.info(
+            f"restore-to-column: restoring window {window_id} "
+            f"to column with {ws.previous_column_members} at position {position}",
+        )
+        niri.action("consume-or-expel-window-left", id=window_id)
+        for _ in range(moves_up):
+            niri.action("move-window-up")
+
+        ws.previous_column_members = None
+        ws.previous_column_position = None

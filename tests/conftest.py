@@ -33,14 +33,14 @@ class RecordingAction(Action):
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (NiriEvent, VeniriEvent)
 
-    def execute(self, event: AnyEvent, niri: Instance) -> None:
+    def execute(self, event: AnyEvent, niri: Instance, state: StateTracker | None = None) -> None:
         self.calls.append(event)
 
 
-def make_window(*, window_id: int = 1, app_id: str = "test", title: str = "test") -> Window:
+def make_window(*, window_id: int = 1, app_id: str = "test", title: str = "test", workspace_id: int = 1) -> Window:
     return Window.model_validate({
         "id": window_id, "title": title, "app_id": app_id, "pid": 1,
-        "workspace_id": 1, "is_focused": False, "is_floating": False,
+        "workspace_id": workspace_id, "is_focused": False, "is_floating": False,
         "is_urgent": False, "layout": _LAYOUT, "focus_timestamp": None,
     }, context={"instance": _NIRI_MOCK})
 

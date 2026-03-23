@@ -40,19 +40,32 @@ def make_sequence_reducer(
     have matched within the timeout.
     """
     relevant_types = tuple({step.event_type for step in rule.steps})
+    break_types = tuple(rule.break_on) if rule.break_on else ()
     rule_label = rule.name or "<unnamed>"
 
     def reducer(seq: SequenceState, stamped) -> SequenceState:
         event = stamped.value
         now: datetime = stamped.timestamp
 
-        # Timeout → reset
-        if seq.step_index > 0 and seq.start_time is not None:
+        # Break → reset if sequence is in progress
+        if break_types and seq.step_index > 0 and isinstance(event, break_types):
+            logger.info(
+                f"Sequence broken by {type(event).__name__} "
+                f"rule={rule_label} id={seq.sequence_id}",
+            )
+            return SequenceState()
+
+        # Timeout → reset (skip when within_seconds is None)
+        if (
+            seq.step_index > 0
+            and seq.start_time is not None
+            and rule.within_seconds is not None
+        ):
             elapsed = (now - seq.start_time).total_seconds()
             if elapsed > rule.within_seconds:
                 logger.debug(
                     f"sequence timeout rule={rule_label} id={seq.sequence_id} "
-                    f"elapsed={elapsed:.2f}s limit={rule.within_seconds}s"
+                    f"elapsed={elapsed:.2f}s limit={rule.within_seconds}s",
                 )
                 seq = SequenceState()
 
@@ -67,32 +80,38 @@ def make_sequence_reducer(
             # Fire step actions immediately
             for action in current_step.actions:
                 try:
-                    action.execute(event, niri)
+                    action.execute(event, niri, state)
                 except Exception as e:  # noqa: BLE001
                     logger.error(f"Step action '{action.name}' failed: {e}")
 
             next_index = seq.step_index + 1
             start = now if seq.step_index == 0 else seq.start_time
 
+            if seq.step_index == 0:
+                logger.debug("Sequence started (step 1/%d matched: %s)", len(rule.steps), type(event).__name__)
+
             # All steps completed
             if next_index == len(rule.steps):
+                elapsed = (now - start).total_seconds() if start else 0
                 logger.info(
                     f"sequence completed rule={rule_label} id={seq.sequence_id} "
-                    f"steps={len(rule.steps)}"
+                    f"steps={len(rule.steps)}, elapsed={elapsed}",
                 )
                 return SequenceState(completed=True, last_event=event, sequence_id=seq.sequence_id)
 
             logger.debug(
                 f"sequence step matched rule={rule_label} id={seq.sequence_id} "
-                f"step={next_index}/{len(rule.steps)} event={type(event).__name__}"
+                f"step={next_index}/{len(rule.steps)} event={type(event).__name__}",
             )
+            # Advance to next step
+            logger.debug("Sequence advanced to step %d/%d", next_index + 1, len(rule.steps))
             return SequenceState(step_index=next_index, start_time=start, sequence_id=seq.sequence_id)
 
         # Non-matching event of a relevant type
         if rule.strict:
             logger.debug(
                 f"sequence reset (strict) rule={rule_label} id={seq.sequence_id} "
-                f"event={type(event).__name__}"
+                f"event={type(event).__name__}",
             )
             return SequenceState()      # strict: reset with new id
         return _unchanged(seq)          # default: keep position

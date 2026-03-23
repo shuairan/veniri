@@ -21,3 +21,5 @@ coverage.xml
 
 # IDEA
 .idea
+
+config.kdl

@@ -4,6 +4,8 @@ Subscribes to the shared event bus and re-emits enriched events.
 Detection functions are pure logic (no niri IPC).
 """
 
+import time
+
 from niripy import Instance
 from niripy.events import (
     WindowClosed,
@@ -18,11 +20,14 @@ from reactivex import operators as ops
 
 from veniri.eventstream.functions import of_type
 from veniri.logger import logger
-from veniri.state_tracker import StateTracker
+from veniri.state_tracker import ColumnChangeKind, StateTracker
 from veniri.veniri_events import (
+    VnrColumnStackFormed,
     VnrWindowChangedMonitor,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
+    VnrWindowLeftColumnStack,
+    VnrWindowLeftColumnToFullscreen,
 )
 
 
@@ -54,6 +59,18 @@ class EventEnricher:
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
+        # WindowFocusChanged is not emitted when a new window spawns and becomes focused.
+        # WindowOpenedOrChanged carries is_focused=True in that case — pick it up here.
+        self.events.pipe(
+            of_type(WindowOpenedOrChanged),
+            ops.filter(lambda e: e.window.is_focused),
+            ops.filter(lambda e: self.state.active_window is None
+                       or self.state.active_window.id != e.window.id),
+        ).subscribe(
+            on_next=self._on_focused_window_opened,
+            on_error=lambda e: logger.error(f"Error: {e}"),
+        )
+
         self.events.pipe(
             of_type(WorkspaceActivated),
             ops.map(self._on_workspace_activated),
@@ -74,12 +91,39 @@ class EventEnricher:
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
-        # debounce: WindowLayoutsChanged fires multiple times for fullscreen switch to other monitor
         self.events.pipe(
             of_type(WindowLayoutsChanged),
-            ops.debounce(0.1),
             ops.map(lambda e: detect_fullscreen_switch(self.state, e)),
             ops.filter(lambda e: e is not None),
+        ).subscribe(
+            on_next=self.events.on_next,
+            on_error=lambda e: logger.error(f"Error: {e}"),
+        )
+
+        # Order matters: departures update scrolling positions, formations read them.
+        self.events.pipe(
+            of_type(WindowLayoutsChanged),
+            ops.map(lambda e: detect_column_departures(self.state, e)),
+            ops.filter(lambda e: e is not None),
+        ).subscribe(
+            on_next=self.events.on_next,
+            on_error=lambda e: logger.error(f"Error: {e}"),
+        )
+
+        self.events.pipe(
+            of_type(WindowLayoutsChanged),
+            ops.map(lambda e: detect_column_formations(self.state, e)),
+            ops.filter(lambda e: e is not None),
+        ).subscribe(
+            on_next=self.events.on_next,
+            on_error=lambda e: logger.error(f"Error: {e}"),
+        )
+
+        # Correlate departure + fullscreen for the same window
+        self.events.pipe(
+            of_type(VnrWindowLeftColumnStack, VnrWindowFullscreenOpened),
+            ops.scan(make_column_fullscreen_correlator(self.state), seed=None),
+            ops.filter(lambda e: isinstance(e, VnrWindowLeftColumnToFullscreen)),
         ).subscribe(
             on_next=self.events.on_next,
             on_error=lambda e: logger.error(f"Error: {e}"),
@@ -97,6 +141,13 @@ class EventEnricher:
         except Exception as e:  # noqa: BLE001
             logger.error(f"Error tracking window: {e}")
         return event.id
+
+    def _on_focused_window_opened(self, event: WindowOpenedOrChanged) -> None:
+        if self.state.active_output is not None:
+            self.state.track_focused_window(event.window, self.state.active_output)
+        else:
+            self.state.active_window = event.window
+        logger.info(f"Active window (from open): {event.window.id}")
 
     def _on_workspace_activated(self, event: WorkspaceActivated) -> str:
         try:
@@ -132,22 +183,105 @@ def detect_monitor_switch(
 def detect_fullscreen_switch(
     state: StateTracker, event: WindowLayoutsChanged,
 ) -> VnrWindowFullscreenOpened | VnrWindowFullscreenClosed | None:
-    """Detect if the active window entered or left fullscreen."""
-    active_window = state.active_window
-    active_output = state.active_output
-    if not active_window or not active_output or not active_output.logical:
-        return None
+    """Detect if any window entered or left fullscreen."""
 
-    layout = next((layout for wid, layout in event.changes if wid == active_window.id), None)
-    output_size = (active_output.logical.width, active_output.logical.height)
-    was_fullscreen = state.get_window_state(active_window.id).is_fullscreen
+    for window_id, layout in event.changes:
+        window = state.windows.get(window_id)
+        if window is None:
+            continue
+        ws = state.get_window_state(window_id)
+        output = next((o for o in state.outputs if o.name == ws.output), None)
+        # Fall back to active_output for the focused window when output is not yet tracked
+        if output is None and state.active_window and state.active_window.id == window_id:
+            output = state.active_output
+        if output is None or output.logical is None:
+            continue
 
-    if layout and layout.window_size == output_size:
-        state.update_window_fullscreen(active_window.id, is_fullscreen=True)
-        return VnrWindowFullscreenOpened(window=active_window, output=active_output.name)
+        output_size = (output.logical.width, output.logical.height)
+        was_fullscreen = ws.is_fullscreen
 
-    if was_fullscreen and (not layout or layout.window_size != output_size):
-        state.update_window_fullscreen(active_window.id, is_fullscreen=False)
-        return VnrWindowFullscreenClosed(window=active_window, output=active_output.name)
+        if layout.window_size == output_size and not was_fullscreen:
+            state.update_window_fullscreen(window_id, is_fullscreen=True)
+            return VnrWindowFullscreenOpened(window=window, output=output.name)
+
+        if was_fullscreen and layout.window_size != output_size:
+            state.update_window_fullscreen(window_id, is_fullscreen=False)
+            return VnrWindowFullscreenClosed(window=window, output=output.name)
 
     return None
+
+
+def detect_column_departures(
+    state: StateTracker, event: WindowLayoutsChanged,
+) -> VnrWindowLeftColumnStack | None:
+    """Detect a window that separated from its column stack.
+
+    Also updates scrolling positions — must run before detect_column_formations.
+    """
+    changes = state.process_position_changes(event.changes)
+    departures = [c for c in changes if c.kind == ColumnChangeKind.DEPARTED]
+
+    if not departures:
+        return None
+
+    if len(departures) > 1:
+        logger.warning(
+            f"Multiple column departures in one event (unexpected): "
+            f"windows {[c.window_id for c in departures]}, only first is emitted",
+        )
+
+    dep = departures[0]
+    ws = state.get_window_state(dep.window_id)
+    return VnrWindowLeftColumnStack(
+        window=state.windows[dep.window_id],
+        former_neighbors=[state.windows[mid] for mid in dep.former_neighbors if mid in state.windows],
+        output=ws.output,
+    )
+
+
+def make_column_fullscreen_correlator(state: StateTracker, max_delay: float = 0.5):
+    """Create a scan reducer that correlates departure + fullscreen for the same window.
+
+    The fullscreen event must arrive within *max_delay* seconds of the departure,
+    otherwise the pending departure is considered stale and discarded.
+    """
+
+    def correlator(
+        pending: tuple[VnrWindowLeftColumnStack, float] | VnrWindowLeftColumnToFullscreen | None,
+        event: VnrWindowLeftColumnStack | VnrWindowFullscreenOpened,
+    ) -> tuple[VnrWindowLeftColumnStack, float] | VnrWindowLeftColumnToFullscreen | None:
+        if isinstance(event, VnrWindowLeftColumnStack):
+            return (event, time.monotonic())  # store with timestamp
+
+        # VnrWindowFullscreenOpened — check if it matches a recent pending departure
+        if isinstance(pending, tuple):
+            stored_event, ts = pending
+            if event.window.id == stored_event.window.id and (time.monotonic() - ts) <= max_delay:
+                ws = state.get_window_state(event.window.id)
+                return VnrWindowLeftColumnToFullscreen(
+                    window=stored_event.window,
+                    former_neighbors=stored_event.former_neighbors,
+                    column_position=ws.previous_column_position or 0,
+                    output=stored_event.output,
+                )
+        return None
+
+    return correlator
+
+
+def detect_column_formations(
+    state: StateTracker, event: WindowLayoutsChanged,
+) -> VnrColumnStackFormed | None:
+    """Detect new column stacks (2+ windows in one column).
+
+    Reads already-updated positions — must run after detect_column_departures.
+    """
+    result = state.find_new_stacks(event.changes)
+    if result is None:
+        return None
+
+    _ws_id, col_x, members = result
+    state.mark_column_stack(members)
+    windows = [state.windows[wid] for wid in members]
+    output = state.get_window_state(members[0]).output
+    return VnrColumnStackFormed(column_index=col_x, windows=windows, output=output)

@@ -92,11 +92,16 @@ Common examples:
 
 veniri emits additional higher-level events derived from niri's event stream:
 
-| Event | Fields | Description |
-|---|---|---|
-| `VnrWindowChangedMonitor` | `window`, `old-output`, `new-output` | Window moved to a different output |
-| `VnrWindowFullscreenOpened` | `window`, `output` | Window entered fullscreen |
-| `VnrWindowFullscreenClosed` | `window`, `output` | Window left fullscreen |
+| Event | Fields | Description                                       |
+|---|---|---------------------------------------------------|
+| `VnrWindowChangedMonitor` | `window`, `old-output`, `new-output` | Window moved to a different output                |
+| `VnrWindowFullscreenOpened` | `window`, `output` | Window entered fullscreen                         |
+| `VnrWindowFullscreenClosed` | `window`, `output` | Window left fullscreen                            |
+| `VnrColumnStackFormed` | `windows`, `column-index`, `output` | Two or more windows stacked into a column         |
+| `VnrWindowLeftColumnStack` | `window`, `former-neighbors`, `output` | Window separated from its column stack            |
+| `VnrWindowLeftColumnToFullscreen` | `window`, `former-neighbors`, `column-position`, `output` | Window left a column stack and entered fullscreen |
+
+> **Note:** `VnrWindowFullscreenOpened`, `VnrWindowFullscreenClosed`, and the column-related events only track the **active (focused) window**. Changes triggered externally on non-focused windows (e.g. via `niri msg action fullscreen-window --id …`) are not detected.
 
 The `window` field is a niri [Window](https://docs.rs/niri-ipc/latest/niri_ipc/struct.Window.html) object — its sub-fields (`id`, `app-id`, `title`, etc.) can be used in `match`/`exclude` directives.
 
@@ -185,6 +190,11 @@ set-window-size width=800               // only one dimension
 ### `apply-default-column-width`
 
 Applies the per-output column width from the `outputs` config block. Only supported on `VnrWindowChangedMonitor`. See [Features.md](Features.md) for details.
+
+### `restore-to-column`
+
+Restores a window to its former column stack position after leaving fullscreen. Only supported on `VnrWindowFullscreenClosed`.
+
 
 ## Sequences
 
