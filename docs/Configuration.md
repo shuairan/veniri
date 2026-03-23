@@ -92,13 +92,13 @@ Common examples:
 
 veniri emits additional higher-level events derived from niri's event stream:
 
-| Event | Fields | Description |
-|---|---|---|
-| `VnrWindowChangedMonitor` | `window`, `old-output`, `new-output` | Window moved to a different output |
-| `VnrWindowFullscreenOpened` | `window`, `output` | Active window entered fullscreen |
-| `VnrWindowFullscreenClosed` | `window`, `output` | Active window left fullscreen |
-| `VnrColumnStackFormed` | `windows`, `column-index`, `output` | Two or more windows stacked into a column |
-| `VnrWindowLeftColumnStack` | `window`, `former-neighbors`, `output` | Window separated from its column stack |
+| Event | Fields | Description                                       |
+|---|---|---------------------------------------------------|
+| `VnrWindowChangedMonitor` | `window`, `old-output`, `new-output` | Window moved to a different output                |
+| `VnrWindowFullscreenOpened` | `window`, `output` | Window entered fullscreen                         |
+| `VnrWindowFullscreenClosed` | `window`, `output` | Window left fullscreen                            |
+| `VnrColumnStackFormed` | `windows`, `column-index`, `output` | Two or more windows stacked into a column         |
+| `VnrWindowLeftColumnStack` | `window`, `former-neighbors`, `output` | Window separated from its column stack            |
 | `VnrWindowLeftColumnToFullscreen` | `window`, `former-neighbors`, `column-position`, `output` | Window left a column stack and entered fullscreen |
 
 > **Note:** `VnrWindowFullscreenOpened`, `VnrWindowFullscreenClosed`, and the column-related events only track the **active (focused) window**. Changes triggered externally on non-focused windows (e.g. via `niri msg action fullscreen-window --id …`) are not detected.
