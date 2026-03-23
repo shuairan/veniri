@@ -78,6 +78,7 @@ class StateTracker:
     def update_windows(self, e: WindowsChanged | WindowOpenedOrChanged | WindowClosed) -> list[int]:
         if isinstance(e, WindowsChanged):
             self.windows = {win.id: win for win in e.windows}
+            self._init_column_stacks(e.windows)
             return [win.id for win in e.windows]
         if isinstance(e, WindowOpenedOrChanged):
             self.windows[e.window.id] = e.window
@@ -183,6 +184,28 @@ class StateTracker:
             ):
                 return ws_id, col_x, members
         return None
+
+    def _init_column_stacks(self, windows: list[Window]) -> None:
+        """Initialize scrolling positions and column stacks from a full window list.
+
+        Called when WindowsChanged delivers the initial (or refreshed) state.
+        Floating/fullscreen windows have pos_in_scrolling_layout=None and are skipped.
+        """
+        for window in windows:
+            pos = window.layout.pos_in_scrolling_layout
+            if pos is not None:
+                self._window_scrolling_positions[window.id] = pos
+
+        checked: set[tuple[int | None, int]] = set()
+        for wid, pos in self._window_scrolling_positions.items():
+            if pos is not None and wid in self.windows:
+                checked.add((self.windows[wid].workspace_id, pos[0]))
+
+        for ws_id, col_x in checked:
+            members = self._find_column_members(ws_id, col_x)
+            if len(members) >= 2:
+                logger.debug(f"init: column stack at col={col_x} ws={ws_id} windows={members}")
+                self.mark_column_stack(members)
 
     def _find_column_members(self, workspace_id: int, col_x: int) -> list[int]:
         """Return window IDs in a specific column, sorted by row (col_y)."""
