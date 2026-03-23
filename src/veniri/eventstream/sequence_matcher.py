@@ -49,7 +49,10 @@ def make_sequence_reducer(
 
         # Break → reset if sequence is in progress
         if break_types and seq.step_index > 0 and isinstance(event, break_types):
-            logger.debug(f"Sequence broken by {type(event).__name__}")
+            logger.info(
+                f"Sequence broken by {type(event).__name__} "
+                f"rule={rule_label} id={seq.sequence_id}",
+            )
             return SequenceState()
 
         # Timeout → reset (skip when within_seconds is None)
@@ -62,7 +65,7 @@ def make_sequence_reducer(
             if elapsed > rule.within_seconds:
                 logger.debug(
                     f"sequence timeout rule={rule_label} id={seq.sequence_id} "
-                    f"elapsed={elapsed:.2f}s limit={rule.within_seconds}s"
+                    f"elapsed={elapsed:.2f}s limit={rule.within_seconds}s",
                 )
                 seq = SequenceState()
 
@@ -92,13 +95,13 @@ def make_sequence_reducer(
                 elapsed = (now - start).total_seconds() if start else 0
                 logger.info(
                     f"sequence completed rule={rule_label} id={seq.sequence_id} "
-                    f"steps={len(rule.steps)}, elapsed={elapsed}"
+                    f"steps={len(rule.steps)}, elapsed={elapsed}",
                 )
                 return SequenceState(completed=True, last_event=event, sequence_id=seq.sequence_id)
 
             logger.debug(
                 f"sequence step matched rule={rule_label} id={seq.sequence_id} "
-                f"step={next_index}/{len(rule.steps)} event={type(event).__name__}"
+                f"step={next_index}/{len(rule.steps)} event={type(event).__name__}",
             )
             # Advance to next step
             logger.debug("Sequence advanced to step %d/%d", next_index + 1, len(rule.steps))
@@ -108,7 +111,7 @@ def make_sequence_reducer(
         if rule.strict:
             logger.debug(
                 f"sequence reset (strict) rule={rule_label} id={seq.sequence_id} "
-                f"event={type(event).__name__}"
+                f"event={type(event).__name__}",
             )
             return SequenceState()      # strict: reset with new id
         return _unchanged(seq)          # default: keep position

@@ -112,7 +112,9 @@ class SpawnSh(Action):
 class RestoreToColumn(Action):
     """Restore a window to its former column stack after leaving fullscreen.
 
-    Only acts when the window is still the active (focused) window.
+    Only acts when the window is still the active (focused) window. This
+    pairs with detect_fullscreen_switch, which also only tracks the active
+    window — so externally triggered fullscreen changes are not covered.
     Clears previous_column_members from state after restoring.
     """
 

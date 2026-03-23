@@ -164,13 +164,20 @@ def detect_monitor_switch(
 def detect_fullscreen_switch(
     state: StateTracker, event: WindowLayoutsChanged,
 ) -> VnrWindowFullscreenOpened | VnrWindowFullscreenClosed | None:
-    """Detect if the active window entered or left fullscreen."""
+    """Detect if the active (focused) window entered or left fullscreen.
+
+    Only tracks the currently focused window. Fullscreen changes triggered
+    externally on non-focused windows (e.g. via niri msg) are not detected.
+    """
     active_window = state.active_window
     active_output = state.active_output
     if not active_window or not active_output or not active_output.logical:
         return None
 
     layout = next((layout for wid, layout in event.changes if wid == active_window.id), None)
+    if layout is None:
+        return None
+
     output_size = (active_output.logical.width, active_output.logical.height)
     was_fullscreen = state.get_window_state(active_window.id).is_fullscreen
 
