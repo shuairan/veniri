@@ -8,7 +8,7 @@ from veniri.veniri_events import (
     VnrWindowChangedMonitor,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
-    VnrWindowLeftColumnToFullscreen,
+    VnrWindowExpelledToFullscreen,
 )
 
 
@@ -431,7 +431,7 @@ class TestBreakOn:
             final_actions = [make_action("final")]
         return SequenceRuleConfig(
             steps=[
-                SequenceStep(event_type=VnrWindowLeftColumnToFullscreen, actions=[]),
+                SequenceStep(event_type=VnrWindowExpelledToFullscreen, actions=[]),
                 SequenceStep(event_type=VnrWindowFullscreenClosed, actions=[]),
             ],
             within_seconds=5.0,
@@ -440,7 +440,7 @@ class TestBreakOn:
         )
 
     def _column_fullscreen_event(self, window_id=1):
-        return VnrWindowLeftColumnToFullscreen(
+        return VnrWindowExpelledToFullscreen(
             window=make_window(window_id=window_id),
             former_neighbors=[make_window(window_id=20)],
             column_position=0,

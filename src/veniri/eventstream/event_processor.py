@@ -18,8 +18,8 @@ from veniri.veniri_events import (
     VnrWindowChangedMonitor,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
-    VnrWindowLeftColumnStack,
-    VnrWindowLeftColumnToFullscreen,
+    VnrWindowExpelledFromColumnStack,
+    VnrWindowExpelledToFullscreen,
 )
 
 
@@ -67,7 +67,7 @@ class EventProcessor:
         )
 
         self.events.pipe(
-            of_type(VnrWindowLeftColumnStack),
+            of_type(VnrWindowExpelledFromColumnStack),
         ).subscribe(
             on_next=lambda e: logger.info(
                 f"{e.__class__.__name__}: window {e.window.id} "
@@ -76,7 +76,7 @@ class EventProcessor:
         )
 
         self.events.pipe(
-            of_type(VnrWindowLeftColumnToFullscreen),
+            of_type(VnrWindowExpelledToFullscreen),
         ).subscribe(
             on_next=lambda e: logger.info(
                 f"{e.__class__.__name__}: window {e.window.id} "

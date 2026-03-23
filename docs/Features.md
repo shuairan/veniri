@@ -49,7 +49,7 @@ Supported event: `VnrWindowFullscreenClosed`
 ```kdl
 sequences {
   sequence name="fullscreen-restore-column" {
-      on "VnrWindowLeftColumnToFullscreen"
+      on "VnrWindowExpelledToFullscreen"
       on "VnrWindowFullscreenClosed"
       break "WindowClosed"
       restore-to-column

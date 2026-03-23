@@ -32,13 +32,13 @@ class VnrColumnStackFormed(VeniriEvent):
     output: str
 
 
-class VnrWindowLeftColumnStack(VeniriEvent):
+class VnrWindowExpelledFromColumnStack(VeniriEvent):
     window: Window
     former_neighbors: list[Window]
     output: str
 
 
-class VnrWindowLeftColumnToFullscreen(VeniriEvent):
+class VnrWindowExpelledToFullscreen(VeniriEvent):
     window: Window
     former_neighbors: list[Window]
     column_position: int

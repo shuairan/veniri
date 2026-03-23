@@ -26,8 +26,8 @@ from veniri.veniri_events import (
     VnrWindowChangedMonitor,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
-    VnrWindowLeftColumnStack,
-    VnrWindowLeftColumnToFullscreen,
+    VnrWindowExpelledFromColumnStack,
+    VnrWindowExpelledToFullscreen,
 )
 
 
@@ -121,9 +121,9 @@ class EventEnricher:
 
         # Correlate departure + fullscreen for the same window
         self.events.pipe(
-            of_type(VnrWindowLeftColumnStack, VnrWindowFullscreenOpened),
+            of_type(VnrWindowExpelledFromColumnStack, VnrWindowFullscreenOpened),
             ops.scan(make_column_fullscreen_correlator(self.state), seed=None),
-            ops.filter(lambda e: isinstance(e, VnrWindowLeftColumnToFullscreen)),
+            ops.filter(lambda e: isinstance(e, VnrWindowExpelledToFullscreen)),
         ).subscribe(
             on_next=self.events.on_next,
             on_error=lambda e: logger.error(f"Error: {e}"),
@@ -213,7 +213,7 @@ def detect_fullscreen_switch(
 
 def detect_column_departures(
     state: StateTracker, event: WindowLayoutsChanged,
-) -> VnrWindowLeftColumnStack | None:
+) -> VnrWindowExpelledFromColumnStack | None:
     """Detect a window that separated from its column stack.
 
     Also updates scrolling positions — must run before detect_column_formations.
@@ -232,7 +232,7 @@ def detect_column_departures(
 
     dep = departures[0]
     ws = state.get_window_state(dep.window_id)
-    return VnrWindowLeftColumnStack(
+    return VnrWindowExpelledFromColumnStack(
         window=state.windows[dep.window_id],
         former_neighbors=[state.windows[mid] for mid in dep.former_neighbors if mid in state.windows],
         output=ws.output,
@@ -247,10 +247,10 @@ def make_column_fullscreen_correlator(state: StateTracker, max_delay: float = 0.
     """
 
     def correlator(
-        pending: tuple[VnrWindowLeftColumnStack, float] | VnrWindowLeftColumnToFullscreen | None,
-        event: VnrWindowLeftColumnStack | VnrWindowFullscreenOpened,
-    ) -> tuple[VnrWindowLeftColumnStack, float] | VnrWindowLeftColumnToFullscreen | None:
-        if isinstance(event, VnrWindowLeftColumnStack):
+        pending: tuple[VnrWindowExpelledFromColumnStack, float] | VnrWindowExpelledToFullscreen | None,
+        event: VnrWindowExpelledFromColumnStack | VnrWindowFullscreenOpened,
+    ) -> tuple[VnrWindowExpelledFromColumnStack, float] | VnrWindowExpelledToFullscreen | None:
+        if isinstance(event, VnrWindowExpelledFromColumnStack):
             return (event, time.monotonic())  # store with timestamp
 
         # VnrWindowFullscreenOpened — check if it matches a recent pending departure
@@ -258,7 +258,7 @@ def make_column_fullscreen_correlator(state: StateTracker, max_delay: float = 0.
             stored_event, ts = pending
             if event.window.id == stored_event.window.id and (time.monotonic() - ts) <= max_delay:
                 ws = state.get_window_state(event.window.id)
-                return VnrWindowLeftColumnToFullscreen(
+                return VnrWindowExpelledToFullscreen(
                     window=stored_event.window,
                     former_neighbors=stored_event.former_neighbors,
                     column_position=ws.previous_column_position or 0,

@@ -17,8 +17,8 @@ from veniri.veniri_events import (
     VnrWindowChangedMonitor,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
-    VnrWindowLeftColumnStack,
-    VnrWindowLeftColumnToFullscreen,
+    VnrWindowExpelledFromColumnStack,
+    VnrWindowExpelledToFullscreen,
 )
 
 
@@ -572,7 +572,7 @@ class TestDetectColumnDepartures:
 
 class TestCorrelateColumnFullscreen:
     def _departure(self, window_id=1):
-        return VnrWindowLeftColumnStack(
+        return VnrWindowExpelledFromColumnStack(
             window=make_window(window_id=window_id),
             former_neighbors=[make_window(window_id=20)],
             output="DP-1",
@@ -591,10 +591,10 @@ class TestCorrelateColumnFullscreen:
 
         pending = correlator(None, self._departure())
         assert isinstance(pending, tuple)
-        assert isinstance(pending[0], VnrWindowLeftColumnStack)
+        assert isinstance(pending[0], VnrWindowExpelledFromColumnStack)
 
         result = correlator(pending, self._fullscreen())
-        assert isinstance(result, VnrWindowLeftColumnToFullscreen)
+        assert isinstance(result, VnrWindowExpelledToFullscreen)
         assert result.window.id == 1
         assert result.column_position == 0
 
@@ -620,7 +620,7 @@ class TestCorrelateColumnFullscreen:
 
         pending = correlator(None, self._departure())
         result = correlator(pending, self._fullscreen())
-        assert isinstance(result, VnrWindowLeftColumnToFullscreen)
+        assert isinstance(result, VnrWindowExpelledToFullscreen)
         assert result.column_position == 2
 
     @patch("veniri.eventstream.event_enricher.time")
@@ -645,7 +645,7 @@ class TestCorrelateColumnFullscreen:
 
         pending = correlator(None, self._departure())
         result = correlator(pending, self._fullscreen())
-        assert isinstance(result, VnrWindowLeftColumnToFullscreen)
+        assert isinstance(result, VnrWindowExpelledToFullscreen)
 
 
 class TestRestoreToColumn:
