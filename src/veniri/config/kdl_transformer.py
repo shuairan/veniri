@@ -94,6 +94,7 @@ def _transform_sequences(doc: kdl.Document) -> list[dict[str, Any]]:
                 top_level_actions.append(_transform_action(child))
 
         sequences.append({
+            "name": node.args[0] if node.args else None,
             "within_seconds": float(node.props["within"]) if "within" in node.props else None,
             "strict": bool(node.props.get("strict", False)),
             "steps": steps,

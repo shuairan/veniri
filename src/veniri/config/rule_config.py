@@ -145,6 +145,7 @@ class SequenceStep(BaseModel):
 
 
 class SequenceRuleConfig(BaseModel):
+    name: str | None = None
     steps: list[SequenceStep]
     within_seconds: float | None = None
     strict: bool = False

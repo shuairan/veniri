@@ -1,11 +1,4 @@
-import typer
-
-from veniri.cli import init, run
-
-
-app = typer.Typer(name="veniri", help="niri automation daemon")
-app.command()(run.run)
-app.command()(init.init)
+from veniri.cli.run import app
 
 
 def main() -> None:

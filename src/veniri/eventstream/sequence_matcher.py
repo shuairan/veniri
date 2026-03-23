@@ -6,7 +6,8 @@ difference: on a non-matching event of a relevant type, strict mode
 position and ignores irrelevant events between steps.
 """
 
-from dataclasses import dataclass
+import uuid
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from niripy import Instance
@@ -24,6 +25,7 @@ class SequenceState:
     start_time: datetime | None = None
     last_event: AnyEvent | None = None
     completed: bool = False
+    sequence_id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
 
 def make_sequence_reducer(
@@ -39,6 +41,7 @@ def make_sequence_reducer(
     """
     relevant_types = tuple({step.event_type for step in rule.steps})
     break_types = tuple(rule.break_on) if rule.break_on else ()
+    rule_label = rule.name or "<unnamed>"
 
     def reducer(seq: SequenceState, stamped) -> SequenceState:
         event = stamped.value
@@ -57,7 +60,10 @@ def make_sequence_reducer(
         ):
             elapsed = (now - seq.start_time).total_seconds()
             if elapsed > rule.within_seconds:
-                logger.debug("Sequence timed out after %.1fs (limit: %.1fs)", elapsed, rule.within_seconds)
+                logger.debug(
+                    f"sequence timeout rule={rule_label} id={seq.sequence_id} "
+                    f"elapsed={elapsed:.2f}s limit={rule.within_seconds}s"
+                )
                 seq = SequenceState()
 
         # Ignore events that aren't part of any step
@@ -84,16 +90,27 @@ def make_sequence_reducer(
             # All steps completed
             if next_index == len(rule.steps):
                 elapsed = (now - start).total_seconds() if start else 0
-                logger.info("Sequence completed (%d steps in %.2fs)", len(rule.steps), elapsed)
-                return SequenceState(completed=True, last_event=event)
+                logger.info(
+                    f"sequence completed rule={rule_label} id={seq.sequence_id} "
+                    f"steps={len(rule.steps)}, elapsed={elapsed}"
+                )
+                return SequenceState(completed=True, last_event=event, sequence_id=seq.sequence_id)
 
+            logger.debug(
+                f"sequence step matched rule={rule_label} id={seq.sequence_id} "
+                f"step={next_index}/{len(rule.steps)} event={type(event).__name__}"
+            )
             # Advance to next step
             logger.debug("Sequence advanced to step %d/%d", next_index + 1, len(rule.steps))
-            return SequenceState(step_index=next_index, start_time=start)
+            return SequenceState(step_index=next_index, start_time=start, sequence_id=seq.sequence_id)
 
         # Non-matching event of a relevant type
         if rule.strict:
-            return SequenceState()      # strict: reset
+            logger.debug(
+                f"sequence reset (strict) rule={rule_label} id={seq.sequence_id} "
+                f"event={type(event).__name__}"
+            )
+            return SequenceState()      # strict: reset with new id
         return _unchanged(seq)          # default: keep position
 
     return reducer
@@ -114,4 +131,5 @@ def _unchanged(seq: SequenceState) -> SequenceState:
         step_index=seq.step_index,
         start_time=seq.start_time,
         last_event=seq.last_event,
+        sequence_id=seq.sequence_id,
     )
