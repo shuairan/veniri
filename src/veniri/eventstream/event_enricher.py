@@ -14,6 +14,7 @@ from niripy.events import (
     WindowOpenedOrChanged,
     WindowsChanged,
     WorkspaceActivated,
+    WorkspacesChanged,
 )
 from reactivex import Subject
 from reactivex import operators as ops
@@ -44,6 +45,14 @@ class EventEnricher:
 
     def _setup_state_pipelines(self) -> None:
         self.events.pipe(
+            of_type(WorkspacesChanged),
+            ops.map(lambda e: self.state.update_workspaces(e.workspaces)),
+        ).subscribe(
+            on_next=lambda ws_ids: logger.debug(f"state updated for workspaces: {ws_ids}"),
+            on_error=lambda e: logger.error(f"Error: {e}"),
+        )
+
+        self.events.pipe(
             of_type(WindowsChanged, WindowOpenedOrChanged, WindowClosed),
             ops.map(self.state.update_windows),
         ).subscribe(
@@ -56,18 +65,6 @@ class EventEnricher:
             ops.map(self._on_focus_changed),
         ).subscribe(
             on_next=lambda window_id: logger.info(f"Active window: {window_id}"),
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
-
-        # WindowFocusChanged is not emitted when a new window spawns and becomes focused.
-        # WindowOpenedOrChanged carries is_focused=True in that case — pick it up here.
-        self.events.pipe(
-            of_type(WindowOpenedOrChanged),
-            ops.filter(lambda e: e.window.is_focused),
-            ops.filter(lambda e: self.state.active_window is None
-                       or self.state.active_window.id != e.window.id),
-        ).subscribe(
-            on_next=self._on_focused_window_opened,
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
@@ -136,23 +133,16 @@ class EventEnricher:
             if event.id is not None:
                 window = self.niri.get_focused_window()
                 output = self.niri.get_focused_output()
-                return self.state.track_focused_window(window, output)
+                return self.state.track_focused_window(window, output.name)
             self.state.active_window = None
         except Exception as e:  # noqa: BLE001
             logger.error(f"Error tracking window: {e}")
         return event.id
 
-    def _on_focused_window_opened(self, event: WindowOpenedOrChanged) -> None:
-        if self.state.active_output is not None:
-            self.state.track_focused_window(event.window, self.state.active_output)
-        else:
-            self.state.active_window = event.window
-        logger.info(f"Active window (from open): {event.window.id}")
-
     def _on_workspace_activated(self, event: WorkspaceActivated) -> str:
         try:
             output = self.niri.get_focused_output()
-            return self.state.track_focused_output(output)
+            return self.state.track_focused_output(output.name)
         except Exception as e:  # noqa: BLE001
             logger.error(f"Error tracking monitor: {e}")
         return "unknown"
@@ -168,14 +158,14 @@ def detect_monitor_switch(
 ) -> VnrWindowChangedMonitor | None:
     """Detect if a window moved to a different output, using tracked state."""
     window = event.window
-    if state.active_output is None:
+    if state.active_output_name is None:
         return None
 
-    current_output = state.active_output.name
-    old_output = state.get_window_state(window.id).output
+    current_output = state.active_output_name
+    old_output = state.get_window_state(window.id).output_name
     state.update_window_output(window.id, current_output)
 
-    if old_output != "unknown" and old_output != current_output:
+    if old_output is not None and old_output != current_output:
         return VnrWindowChangedMonitor(window=window, old_output=old_output, new_output=current_output)
     return None
 
@@ -191,10 +181,11 @@ def detect_fullscreen_switch(
             logger.warning(f"Window {window_id} not available, skipping")
             continue
         ws = state.get_window_state(window_id)
-        output = next((o for o in state.outputs if o.name == ws.output), None)
-        # Fall back to active_output for the focused window when output is not yet tracked
+        output = next((o for o in state.outputs if o.name == ws.output_name), None)
+        # Fall back to active_output_name for the focused window when output is not yet tracked
         if output is None and state.active_window and state.active_window.id == window_id:
-            output = state.active_output
+            if state.active_output_name:
+                output = next((o for o in state.outputs if o.name == state.active_output_name), None)
         if output is None or output.logical is None:
             continue
 
@@ -236,7 +227,7 @@ def detect_column_departures(
     return VnrWindowExpelledFromColumnStack(
         window=state.get_window(dep.window_id),
         former_neighbors=[state.get_window(mid) for mid in dep.former_neighbors if mid in state.windows],
-        output=ws.output,
+        output=ws.output_name or "",
     )
 
 
@@ -284,5 +275,5 @@ def detect_column_formations(
     _ws_id, col_x, members = result
     state.mark_column_stack(members)
     windows = [state.get_window(wid) for wid in members]
-    output = state.get_window_state(members[0]).output
+    output = state.get_window_state(members[0]).output_name or ""
     return VnrColumnStackFormed(column_index=col_x, windows=windows, output=output)

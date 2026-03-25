@@ -205,12 +205,12 @@ class TestAtStartupMatcher:
 
     def _state_with_new_window(self, window_id: int = 1) -> StateTracker:
         state = StateTracker()
-        state._window_states[window_id] = WindowState(output="DP-1", is_fullscreen=False, is_new=True)
+        state._window_states[window_id] = WindowState(output_name="DP-1", is_fullscreen=False, is_new=True)
         return state
 
     def _state_with_existing_window(self, window_id: int = 1) -> StateTracker:
         state = StateTracker()
-        state._window_states[window_id] = WindowState(output="DP-1", is_fullscreen=False, is_new=False)
+        state._window_states[window_id] = WindowState(output_name="DP-1", is_fullscreen=False, is_new=False)
         return state
 
     def test_new_window_matches_true(self):

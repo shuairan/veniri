@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 
 from niripy.events import WindowClosed, WindowOpenedOrChanged, WindowsChanged
-from niripy.models import Output, Window, WindowLayout
+from niripy.models import Output, Window, WindowLayout, Workspace
 
 from veniri.logger import logger
 
@@ -22,7 +22,7 @@ class ColumnChange:
 
 @dataclass
 class WindowState:
-    output: str
+    output_name: str | None
     is_fullscreen: bool
     is_in_column_stack: bool = False
     is_new: bool = True
@@ -33,45 +33,57 @@ class WindowState:
 class StateTracker:
     def __init__(self) -> None:
         self.active_window: Window | None = None
-        self.active_output: Output | None = None
+        self.active_output_name: str | None = None
         self.outputs: list[Output] = []
+        self.workspaces: dict[int, Workspace] = {}
         self._window_states: dict[int, WindowState] = {}
         self.windows: dict[int, Window] = {}
         self._window_scrolling_positions: dict[int, tuple[int, int] | None] = {}
 
     # --- High-level tracking (called from EventProcessor) ---
 
-    def track_focused_window(self, window: Window | None, output: Output) -> int | None:
-        """Update active window and output after a focus change."""
+    def track_focused_window(self, window: Window | None, output_name: str) -> int | None:
+        """Update active window and output name after a focus change."""
         self.active_window = window
-        self.active_output = output
+        self.active_output_name = output_name
         if window is not None:
-            self.update_window_output(window.id, output.name)
+            self.update_window_output(window.id, output_name)
             return window.id
         return None
 
-    def track_focused_output(self, output: Output) -> str:
-        """Update active output after a workspace activation."""
-        self.active_output = output
-        return output.name
+    def track_focused_output(self, output_name: str) -> str:
+        """Update active output name after a workspace activation."""
+        self.active_output_name = output_name
+        return output_name
 
     # -- Window storage and state
 
     def init_window(self, window: Window):
         self.windows[window.id] = window
         if window.id not in self._window_states:
-            self._window_states[window.id] = WindowState(output="unknown", is_fullscreen=False, is_new=True)
+            output_name = self._get_output_name_for_window(window)
+            self._window_states[window.id] = WindowState(output_name=output_name, is_fullscreen=False, is_new=True)
         else:
             self._window_states[window.id].is_new = False
+            if window.is_focused and self.active_window != window:
+                logger.info("active window changed!")
+                self.active_window = window
+
+    def _get_output_name_for_window(self, window: Window) -> str | None:
+        if window.workspace_id is not None:
+            ws = self.workspaces.get(window.workspace_id)
+            if ws is not None:
+                return ws.output_name
+        return None
 
     def get_window_state(self, window_id: int) -> WindowState:
         if window_id not in self._window_states:
             raise KeyError(f"No state for window {window_id} — init_window() was not called")
         return self._window_states[window_id]
 
-    def update_window_output(self, window_id: int, output: str) -> None:
-        logger.debug(f"state updated for window {window_id}: output={output}")
-        self.get_window_state(window_id).output = output
+    def update_window_output(self, window_id: int, output_name: str) -> None:
+        logger.debug(f"state updated for window {window_id}: output={output_name}")
+        self.get_window_state(window_id).output_name = output_name
 
     def update_window_fullscreen(self, window_id: int, *, is_fullscreen: bool) -> None:
         logger.debug(f"state updated for window {window_id}: fullscreen={is_fullscreen}")
@@ -101,6 +113,22 @@ class StateTracker:
 
     def get_window(self, window_id: int) -> Window:
         return self.windows[window_id]
+
+    # --- Workspaces update ---
+
+    def update_workspaces(self, workspaces: list[Workspace]) -> list[int]:
+        """Update workspace state. On first call, initializes active_output_name from the focused workspace."""
+        first_call = len(self.workspaces) == 0
+        for ws in workspaces:
+            self.workspaces[ws.id] = ws
+
+        if first_call:
+            focused = next((ws for ws in workspaces if ws.is_focused), None)
+            if focused and focused.output_name:
+                self.active_output_name = focused.output_name
+                logger.debug(f"Initialized active output from workspaces: {focused.output_name}")
+
+        return [ws.id for ws in workspaces]
 
     # --- Column tracking ---
 

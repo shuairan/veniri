@@ -61,16 +61,16 @@ def _layout_changed_empty():
 class TestDetectMonitorSwitch:
     def test_returns_none_when_no_active_output(self):
         state = StateTracker()
-        state.active_output = None
+        state.active_output_name = None
         win = make_window()
         event = _window_opened_or_changed(win)
 
         assert detect_monitor_switch(state, event) is None
 
     def test_returns_none_for_first_event_unknown_output(self):
-        """First event for a window — old output is 'unknown', no switch detected."""
+        """First event for a window — old output_name is None, no switch detected."""
         state = StateTracker()
-        state.active_output = _output("DP-1")
+        state.active_output_name = "DP-1"
         win = make_window()
         state.init_window(win)
         event = _window_opened_or_changed(win)
@@ -78,11 +78,11 @@ class TestDetectMonitorSwitch:
         result = detect_monitor_switch(state, event)
         assert result is None
         # But the state should now be tracked
-        assert state.get_window_state(win.id).output == "DP-1"
+        assert state.get_window_state(win.id).output_name == "DP-1"
 
     def test_returns_none_when_output_unchanged(self):
         state = StateTracker()
-        state.active_output = _output("DP-1")
+        state.active_output_name = "DP-1"
         win = make_window()
         state.init_window(win)
         state.update_window_output(win.id, "DP-1")
@@ -92,7 +92,7 @@ class TestDetectMonitorSwitch:
 
     def test_detects_output_change(self):
         state = StateTracker()
-        state.active_output = _output("DP-2")
+        state.active_output_name = "DP-2"
         win = make_window()
         state.init_window(win)
         state.update_window_output(win.id, "DP-1")
@@ -106,24 +106,24 @@ class TestDetectMonitorSwitch:
 
     def test_updates_state_after_detection(self):
         state = StateTracker()
-        state.active_output = _output("DP-2")
+        state.active_output_name = "DP-2"
         win = make_window()
         state.init_window(win)
         state.update_window_output(win.id, "DP-1")
         event = _window_opened_or_changed(win)
 
         detect_monitor_switch(state, event)
-        assert state.get_window_state(win.id).output == "DP-2"
+        assert state.get_window_state(win.id).output_name == "DP-2"
 
     def test_updates_state_even_without_switch(self):
         state = StateTracker()
-        state.active_output = _output("DP-1")
+        state.active_output_name = "DP-1"
         win = make_window()
         state.init_window(win)
         event = _window_opened_or_changed(win)
 
         detect_monitor_switch(state, event)
-        assert state.get_window_state(win.id).output == "DP-1"
+        assert state.get_window_state(win.id).output_name == "DP-1"
 
 
 # ===========================================================================
@@ -134,7 +134,8 @@ class TestDetectFullscreenSwitch:
     def test_returns_none_without_active_window(self):
         state = StateTracker()
         state.active_window = None
-        state.active_output = _output()
+        state.active_output_name = "DP-1"
+        state.outputs = [_output()]
         state.init_window(make_window(window_id=1))
         event = _layout_changed(1, (1920, 1080))
 
@@ -144,7 +145,7 @@ class TestDetectFullscreenSwitch:
         win = make_window()
         state = StateTracker()
         state.active_window = win
-        state.active_output = None
+        state.active_output_name = None
         state.init_window(win)
         event = _layout_changed(win.id, (1920, 1080))
 
@@ -155,8 +156,10 @@ class TestDetectFullscreenSwitch:
         state = StateTracker()
         state.active_window = win
         output = MagicMock()
+        output.name = "DP-1"
         output.logical = None
-        state.active_output = output
+        state.active_output_name = "DP-1"
+        state.outputs = [output]
         state.init_window(win)
         event = _layout_changed(win.id, (1920, 1080))
 
@@ -166,7 +169,8 @@ class TestDetectFullscreenSwitch:
         win = make_window()
         state = StateTracker()
         state.active_window = win
-        state.active_output = _output("DP-1", 1920, 1080)
+        state.active_output_name = "DP-1"
+        state.outputs = [_output("DP-1", 1920, 1080)]
         state.init_window(win)
         event = _layout_changed(win.id, (1920, 1080))
 
@@ -179,7 +183,8 @@ class TestDetectFullscreenSwitch:
         win = make_window()
         state = StateTracker()
         state.active_window = win
-        state.active_output = _output("DP-1", 1920, 1080)
+        state.active_output_name = "DP-1"
+        state.outputs = [_output("DP-1", 1920, 1080)]
         state.init_window(win)
         event = _layout_changed(win.id, (1920, 1080))
 
@@ -190,7 +195,8 @@ class TestDetectFullscreenSwitch:
         win = make_window()
         state = StateTracker()
         state.active_window = win
-        state.active_output = _output("DP-1", 1920, 1080)
+        state.active_output_name = "DP-1"
+        state.outputs = [_output("DP-1", 1920, 1080)]
         state.init_window(win)
         state.update_window_fullscreen(win.id, is_fullscreen=True)
         # Window now smaller than output
@@ -205,7 +211,8 @@ class TestDetectFullscreenSwitch:
         win = make_window()
         state = StateTracker()
         state.active_window = win
-        state.active_output = _output("DP-1", 1920, 1080)
+        state.active_output_name = "DP-1"
+        state.outputs = [_output("DP-1", 1920, 1080)]
         state.init_window(win)
         state.update_window_fullscreen(win.id, is_fullscreen=True)
         event = _layout_changed(win.id, (800, 600))
@@ -218,7 +225,8 @@ class TestDetectFullscreenSwitch:
         win = make_window()
         state = StateTracker()
         state.active_window = win
-        state.active_output = _output("DP-1", 1920, 1080)
+        state.active_output_name = "DP-1"
+        state.outputs = [_output("DP-1", 1920, 1080)]
         state.init_window(win)
         event = _layout_changed(win.id, (800, 600))
 
@@ -229,7 +237,8 @@ class TestDetectFullscreenSwitch:
         win = make_window(window_id=1)
         state = StateTracker()
         state.active_window = win
-        state.active_output = _output("DP-1", 1920, 1080)
+        state.active_output_name = "DP-1"
+        state.outputs = [_output("DP-1", 1920, 1080)]
         state.init_window(win)
         event = _layout_changed(99, (1920, 1080))
 
@@ -240,7 +249,8 @@ class TestDetectFullscreenSwitch:
         win = make_window()
         state = StateTracker()
         state.active_window = win
-        state.active_output = _output("DP-1", 1920, 1080)
+        state.active_output_name = "DP-1"
+        state.outputs = [_output("DP-1", 1920, 1080)]
         state.init_window(win)
         state.update_window_fullscreen(win.id, is_fullscreen=True)
         event = _layout_changed_empty()
@@ -252,7 +262,8 @@ class TestDetectFullscreenSwitch:
         win = make_window()
         state = StateTracker()
         state.active_window = win
-        state.active_output = _output("DP-1", 1920, 1080)
+        state.active_output_name = "DP-1"
+        state.outputs = [_output("DP-1", 1920, 1080)]
         state.init_window(win)
         event = _layout_changed_empty()
 
