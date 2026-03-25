@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from types import UnionType
 from typing import TYPE_CHECKING, Any
 
+from niripy.events import WindowOpenedOrChanged
 from pydantic import BaseModel
 
 from veniri.logger import logger
@@ -101,6 +102,28 @@ class ParamMatcher(Matcher):
             msg = (
                 f"Event '{event_type.__name__}' has no field '{param}'.\n"
                 f"  Valid fields: {', '.join(valid)}"
+            )
+            raise ValueError(msg)
+
+
+# ---------------------------------------------------------------------------
+# AtStartupMatcher
+# ---------------------------------------------------------------------------
+class AtStartupMatcher(Matcher):
+    """Matches whether a WindowOpenedOrChanged event represents a newly opened window."""
+
+    def check(self, param: str, value: Any, event: AnyEvent, state: StateTracker) -> bool:
+        window = getattr(event, "window", None)
+        if window is None:
+            return False
+        is_new = state.get_window_state(window.id).is_new
+        return is_new == bool(value)
+
+    def validate_param(self, param: str, event_type: type[AnyEvent]) -> None:
+        if event_type != WindowOpenedOrChanged:
+            msg = (
+                f"Event '{event_type.__name__}' is not supported for at-startup matching.\n"
+                f"  supported event: WindowOpenedOrChanged"
             )
             raise ValueError(msg)
 

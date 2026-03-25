@@ -24,10 +24,10 @@ from veniri.state_tracker import ColumnChangeKind, StateTracker
 from veniri.veniri_events import (
     VnrColumnStackFormed,
     VnrWindowChangedMonitor,
-    VnrWindowFullscreenClosed,
-    VnrWindowFullscreenOpened,
     VnrWindowExpelledFromColumnStack,
     VnrWindowExpelledToFullscreen,
+    VnrWindowFullscreenClosed,
+    VnrWindowFullscreenOpened,
 )
 
 
@@ -188,6 +188,7 @@ def detect_fullscreen_switch(
     for window_id, layout in event.changes:
         window = state.windows.get(window_id)
         if window is None:
+            logger.warning(f"Window {window_id} not available, skipping")
             continue
         ws = state.get_window_state(window_id)
         output = next((o for o in state.outputs if o.name == ws.output), None)
@@ -233,8 +234,8 @@ def detect_column_departures(
     dep = departures[0]
     ws = state.get_window_state(dep.window_id)
     return VnrWindowExpelledFromColumnStack(
-        window=state.windows[dep.window_id],
-        former_neighbors=[state.windows[mid] for mid in dep.former_neighbors if mid in state.windows],
+        window=state.get_window(dep.window_id),
+        former_neighbors=[state.get_window(mid) for mid in dep.former_neighbors if mid in state.windows],
         output=ws.output,
     )
 
@@ -282,6 +283,6 @@ def detect_column_formations(
 
     _ws_id, col_x, members = result
     state.mark_column_stack(members)
-    windows = [state.windows[wid] for wid in members]
+    windows = [state.get_window(wid) for wid in members]
     output = state.get_window_state(members[0]).output
     return VnrColumnStackFormed(column_index=col_x, windows=windows, output=output)

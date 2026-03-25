@@ -38,9 +38,10 @@ class EventProcessor:
     def _init_state(self) -> None:
         try:
             self.state.outputs = self.niri.get_outputs()
-            window = self.niri.get_focused_window()
-            output = self.niri.get_focused_output()
-            self.state.track_focused_window(window, output)
+            # TODO: Init state from events!
+            #window = self.niri.get_focused_window()
+            #output = self.niri.get_focused_output()
+            #self.state.track_focused_window(window, output)
         except Exception as e:  # noqa: BLE001
             logger.warning(f"Could not initialize state (niri not ready yet?): {e}")
 

@@ -72,6 +72,7 @@ class TestDetectMonitorSwitch:
         state = StateTracker()
         state.active_output = _output("DP-1")
         win = make_window()
+        state.init_window(win)
         event = _window_opened_or_changed(win)
 
         result = detect_monitor_switch(state, event)
@@ -83,6 +84,7 @@ class TestDetectMonitorSwitch:
         state = StateTracker()
         state.active_output = _output("DP-1")
         win = make_window()
+        state.init_window(win)
         state.update_window_output(win.id, "DP-1")
         event = _window_opened_or_changed(win)
 
@@ -92,6 +94,7 @@ class TestDetectMonitorSwitch:
         state = StateTracker()
         state.active_output = _output("DP-2")
         win = make_window()
+        state.init_window(win)
         state.update_window_output(win.id, "DP-1")
         event = _window_opened_or_changed(win)
 
@@ -105,6 +108,7 @@ class TestDetectMonitorSwitch:
         state = StateTracker()
         state.active_output = _output("DP-2")
         win = make_window()
+        state.init_window(win)
         state.update_window_output(win.id, "DP-1")
         event = _window_opened_or_changed(win)
 
@@ -115,6 +119,7 @@ class TestDetectMonitorSwitch:
         state = StateTracker()
         state.active_output = _output("DP-1")
         win = make_window()
+        state.init_window(win)
         event = _window_opened_or_changed(win)
 
         detect_monitor_switch(state, event)
@@ -130,25 +135,30 @@ class TestDetectFullscreenSwitch:
         state = StateTracker()
         state.active_window = None
         state.active_output = _output()
+        state.init_window(make_window(window_id=1))
         event = _layout_changed(1, (1920, 1080))
 
         assert detect_fullscreen_switch(state, event) is None
 
     def test_returns_none_without_active_output(self):
+        win = make_window()
         state = StateTracker()
-        state.active_window = make_window()
+        state.active_window = win
         state.active_output = None
-        event = _layout_changed(1, (1920, 1080))
+        state.init_window(win)
+        event = _layout_changed(win.id, (1920, 1080))
 
         assert detect_fullscreen_switch(state, event) is None
 
     def test_returns_none_without_logical_output(self):
+        win = make_window()
         state = StateTracker()
-        state.active_window = make_window()
+        state.active_window = win
         output = MagicMock()
         output.logical = None
         state.active_output = output
-        event = _layout_changed(1, (1920, 1080))
+        state.init_window(win)
+        event = _layout_changed(win.id, (1920, 1080))
 
         assert detect_fullscreen_switch(state, event) is None
 
@@ -157,6 +167,7 @@ class TestDetectFullscreenSwitch:
         state = StateTracker()
         state.active_window = win
         state.active_output = _output("DP-1", 1920, 1080)
+        state.init_window(win)
         event = _layout_changed(win.id, (1920, 1080))
 
         result = detect_fullscreen_switch(state, event)
@@ -169,6 +180,7 @@ class TestDetectFullscreenSwitch:
         state = StateTracker()
         state.active_window = win
         state.active_output = _output("DP-1", 1920, 1080)
+        state.init_window(win)
         event = _layout_changed(win.id, (1920, 1080))
 
         detect_fullscreen_switch(state, event)
@@ -179,6 +191,7 @@ class TestDetectFullscreenSwitch:
         state = StateTracker()
         state.active_window = win
         state.active_output = _output("DP-1", 1920, 1080)
+        state.init_window(win)
         state.update_window_fullscreen(win.id, is_fullscreen=True)
         # Window now smaller than output
         event = _layout_changed(win.id, (800, 600))
@@ -193,6 +206,7 @@ class TestDetectFullscreenSwitch:
         state = StateTracker()
         state.active_window = win
         state.active_output = _output("DP-1", 1920, 1080)
+        state.init_window(win)
         state.update_window_fullscreen(win.id, is_fullscreen=True)
         event = _layout_changed(win.id, (800, 600))
 
@@ -205,6 +219,7 @@ class TestDetectFullscreenSwitch:
         state = StateTracker()
         state.active_window = win
         state.active_output = _output("DP-1", 1920, 1080)
+        state.init_window(win)
         event = _layout_changed(win.id, (800, 600))
 
         assert detect_fullscreen_switch(state, event) is None
@@ -215,6 +230,7 @@ class TestDetectFullscreenSwitch:
         state = StateTracker()
         state.active_window = win
         state.active_output = _output("DP-1", 1920, 1080)
+        state.init_window(win)
         event = _layout_changed(99, (1920, 1080))
 
         assert detect_fullscreen_switch(state, event) is None
@@ -225,6 +241,7 @@ class TestDetectFullscreenSwitch:
         state = StateTracker()
         state.active_window = win
         state.active_output = _output("DP-1", 1920, 1080)
+        state.init_window(win)
         state.update_window_fullscreen(win.id, is_fullscreen=True)
         event = _layout_changed_empty()
 
@@ -236,6 +253,7 @@ class TestDetectFullscreenSwitch:
         state = StateTracker()
         state.active_window = win
         state.active_output = _output("DP-1", 1920, 1080)
+        state.init_window(win)
         event = _layout_changed_empty()
 
         assert detect_fullscreen_switch(state, event) is None
@@ -267,7 +285,7 @@ def _process_layout_event(state, event):
 class TestDetectColumnFormations:
     def test_returns_none_for_single_window_in_column(self):
         state = StateTracker()
-        state.windows[1] = make_window(window_id=1)
+        state.init_window(make_window(window_id=1))
         event = _layout_with_positions([(1, (3, 1))])
 
         _, formation = _process_layout_event(state, event)
@@ -276,8 +294,8 @@ class TestDetectColumnFormations:
 
     def test_detects_stack_when_second_window_joins(self):
         state = StateTracker()
-        state.windows[1] = make_window(window_id=1)
-        state.windows[2] = make_window(window_id=2)
+        state.init_window(make_window(window_id=1))
+        state.init_window(make_window(window_id=2))
         state._window_scrolling_positions[1] = (3, 1)
 
         event = _layout_with_positions([(2, (3, 2))])
@@ -292,8 +310,8 @@ class TestDetectColumnFormations:
     def test_detects_stack_when_both_windows_arrive_at_once(self):
         """WindowLayoutsChanged contains both windows in one event (e.g. new window opens)."""
         state = StateTracker()
-        state.windows[33] = make_window(window_id=33, workspace_id=2)
-        state.windows[34] = make_window(window_id=34, workspace_id=2)
+        state.init_window(make_window(window_id=33, workspace_id=2))
+        state.init_window(make_window(window_id=34, workspace_id=2))
 
         event = _layout_with_positions([(33, (5, 1)), (34, (5, 2))])
         _, formation = _process_layout_event(state, event)
@@ -304,8 +322,8 @@ class TestDetectColumnFormations:
 
     def test_no_refire_when_column_already_stacked(self):
         state = StateTracker()
-        state.windows[1] = make_window(window_id=1)
-        state.windows[2] = make_window(window_id=2)
+        state.init_window(make_window(window_id=1))
+        state.init_window(make_window(window_id=2))
         state._window_scrolling_positions[1] = (3, 1)
         state._window_scrolling_positions[2] = (3, 2)
         state.get_window_state(1).is_in_column_stack = True
@@ -319,9 +337,9 @@ class TestDetectColumnFormations:
     def test_no_refire_when_stack_moves_to_different_column(self):
         """Stack [24, 20] moves from column 5 to column 6 — no new event."""
         state = StateTracker()
-        state.windows[24] = make_window(window_id=24)
-        state.windows[20] = make_window(window_id=20)
-        state.windows[39] = make_window(window_id=39)
+        state.init_window(make_window(window_id=24))
+        state.init_window(make_window(window_id=20))
+        state.init_window(make_window(window_id=39))
         state._window_scrolling_positions[24] = (5, 1)
         state._window_scrolling_positions[20] = (5, 2)
         state._window_scrolling_positions[39] = (6, 1)
@@ -341,10 +359,10 @@ class TestDetectColumnFormations:
     def test_no_refire_while_stack_scrolls_past_windows(self):
         """Stack moves from col 5 → 6 → 7 — no new events each step."""
         state = StateTracker()
-        state.windows[24] = make_window(window_id=24)
-        state.windows[20] = make_window(window_id=20)
-        state.windows[37] = make_window(window_id=37)
-        state.windows[38] = make_window(window_id=38)
+        state.init_window(make_window(window_id=24))
+        state.init_window(make_window(window_id=20))
+        state.init_window(make_window(window_id=37))
+        state.init_window(make_window(window_id=38))
         state._window_scrolling_positions[24] = (5, 1)
         state._window_scrolling_positions[20] = (5, 2)
         state._window_scrolling_positions[37] = (6, 1)
@@ -366,8 +384,8 @@ class TestDetectColumnFormations:
 
     def test_returns_none_for_windows_in_different_columns(self):
         state = StateTracker()
-        state.windows[1] = make_window(window_id=1)
-        state.windows[2] = make_window(window_id=2)
+        state.init_window(make_window(window_id=1))
+        state.init_window(make_window(window_id=2))
         state._window_scrolling_positions[1] = (2, 1)
 
         event = _layout_with_positions([(2, (3, 1))])
@@ -377,8 +395,8 @@ class TestDetectColumnFormations:
     def test_same_column_index_different_workspaces_not_grouped(self):
         """Windows on different workspaces with the same col_x are separate columns."""
         state = StateTracker()
-        state.windows[1] = make_window(window_id=1, workspace_id=2)
-        state.windows[2] = make_window(window_id=2, workspace_id=3)
+        state.init_window(make_window(window_id=1, workspace_id=2))
+        state.init_window(make_window(window_id=2, workspace_id=3))
         state._window_scrolling_positions[1] = (5, 1)
 
         event = _layout_with_positions([(2, (5, 1))])
@@ -388,9 +406,9 @@ class TestDetectColumnFormations:
     def test_detects_stack_despite_other_workspace_at_same_column(self):
         """A column stack on workspace 2 is detected even when workspace 3 also uses col_x=5."""
         state = StateTracker()
-        state.windows[10] = make_window(window_id=10, workspace_id=3)
-        state.windows[33] = make_window(window_id=33, workspace_id=2)
-        state.windows[34] = make_window(window_id=34, workspace_id=2)
+        state.init_window(make_window(window_id=10, workspace_id=3))
+        state.init_window(make_window(window_id=33, workspace_id=2))
+        state.init_window(make_window(window_id=34, workspace_id=2))
         state._window_scrolling_positions[10] = (5, 1)
         state._window_scrolling_positions[33] = (5, 1)
 
@@ -404,8 +422,8 @@ class TestDetectColumnFormations:
 
     def test_windows_in_result_sorted_by_row(self):
         state = StateTracker()
-        state.windows[1] = make_window(window_id=1)
-        state.windows[2] = make_window(window_id=2)
+        state.init_window(make_window(window_id=1))
+        state.init_window(make_window(window_id=2))
         state._window_scrolling_positions[2] = (3, 1)
 
         event = _layout_with_positions([(1, (3, 2))])
@@ -417,7 +435,7 @@ class TestDetectColumnFormations:
 
     def test_updates_positions_even_when_no_stack_formed(self):
         state = StateTracker()
-        state.windows[1] = make_window(window_id=1)
+        state.init_window(make_window(window_id=1))
         event = _layout_with_positions([(1, (5, 1))])
 
         _process_layout_event(state, event)
@@ -426,8 +444,8 @@ class TestDetectColumnFormations:
     def test_redetects_after_stack_dissolved_and_reformed(self):
         """Stack dissolves (with departure), then reforms — should fire again."""
         state = StateTracker()
-        state.windows[1] = make_window(window_id=1)
-        state.windows[2] = make_window(window_id=2)
+        state.init_window(make_window(window_id=1))
+        state.init_window(make_window(window_id=2))
 
         # Form stack
         event = _layout_with_positions([(1, (3, 1)), (2, (3, 2))])
@@ -450,8 +468,8 @@ class TestDetectColumnDepartures:
     def test_emits_departure_when_window_leaves_tiling_layout(self):
         """Window goes fullscreen: pos becomes None, departure event emitted, remaining window unmarked."""
         state = StateTracker()
-        state.windows[1] = make_window(window_id=1)
-        state.windows[2] = make_window(window_id=2)
+        state.init_window(make_window(window_id=1))
+        state.init_window(make_window(window_id=2))
         state._window_scrolling_positions[1] = (3, 1)
         state._window_scrolling_positions[2] = (3, 2)
         state.get_window_state(1).is_in_column_stack = True
@@ -472,8 +490,8 @@ class TestDetectColumnDepartures:
     def test_emits_departure_when_window_moves_to_different_column(self):
         """Window moves from stacked column to a new column."""
         state = StateTracker()
-        state.windows[1] = make_window(window_id=1)
-        state.windows[2] = make_window(window_id=2)
+        state.init_window(make_window(window_id=1))
+        state.init_window(make_window(window_id=2))
         state._window_scrolling_positions[1] = (3, 1)
         state._window_scrolling_positions[2] = (3, 2)
         state.get_window_state(1).is_in_column_stack = True
@@ -490,7 +508,7 @@ class TestDetectColumnDepartures:
     def test_no_departure_for_unstacked_window(self):
         """A window not in a column stack should not emit departure when moving."""
         state = StateTracker()
-        state.windows[1] = make_window(window_id=1)
+        state.init_window(make_window(window_id=1))
         state._window_scrolling_positions[1] = (3, 1)
 
         event = _layout_with_positions([(1, (4, 1))])
@@ -499,8 +517,8 @@ class TestDetectColumnDepartures:
     def test_no_departure_when_stack_moves_together(self):
         """Stack moves from col 5 to col 6 — not a departure."""
         state = StateTracker()
-        state.windows[1] = make_window(window_id=1)
-        state.windows[2] = make_window(window_id=2)
+        state.init_window(make_window(window_id=1))
+        state.init_window(make_window(window_id=2))
         state._window_scrolling_positions[1] = (5, 1)
         state._window_scrolling_positions[2] = (5, 2)
         state.get_window_state(1).is_in_column_stack = True
@@ -512,9 +530,9 @@ class TestDetectColumnDepartures:
     def test_departure_from_three_window_stack(self):
         """One window leaves a 3-window stack: departure for leaver, stack of 2 remains."""
         state = StateTracker()
-        state.windows[1] = make_window(window_id=1)
-        state.windows[2] = make_window(window_id=2)
-        state.windows[3] = make_window(window_id=3)
+        state.init_window(make_window(window_id=1))
+        state.init_window(make_window(window_id=2))
+        state.init_window(make_window(window_id=3))
         state._window_scrolling_positions[1] = (5, 1)
         state._window_scrolling_positions[2] = (5, 2)
         state._window_scrolling_positions[3] = (5, 3)
@@ -536,8 +554,8 @@ class TestDetectColumnDepartures:
     def test_previous_column_members_set_on_departure(self):
         """Previous column members should be stored in state on departure."""
         state = StateTracker()
-        state.windows[1] = make_window(window_id=1)
-        state.windows[2] = make_window(window_id=2)
+        state.init_window(make_window(window_id=1))
+        state.init_window(make_window(window_id=2))
         state._window_scrolling_positions[1] = (3, 1)
         state._window_scrolling_positions[2] = (3, 2)
         state.get_window_state(1).is_in_column_stack = True
@@ -551,9 +569,9 @@ class TestDetectColumnDepartures:
     def test_previous_column_position_reflects_row_order(self):
         """Window at row 2 in a 3-window stack should get position 1 (middle)."""
         state = StateTracker()
-        state.windows[1] = make_window(window_id=1)
-        state.windows[2] = make_window(window_id=2)
-        state.windows[3] = make_window(window_id=3)
+        state.init_window(make_window(window_id=1))
+        state.init_window(make_window(window_id=2))
+        state.init_window(make_window(window_id=3))
         state._window_scrolling_positions[1] = (5, 1)
         state._window_scrolling_positions[2] = (5, 2)
         state._window_scrolling_positions[3] = (5, 3)
@@ -586,6 +604,7 @@ class TestCorrelateColumnFullscreen:
 
     def test_emits_when_departure_then_fullscreen_same_window(self):
         state = StateTracker()
+        state.init_window(make_window(window_id=1))
         state.get_window_state(1).previous_column_position = 0
         correlator = make_column_fullscreen_correlator(state)
 
@@ -615,6 +634,7 @@ class TestCorrelateColumnFullscreen:
 
     def test_uses_position_from_state(self):
         state = StateTracker()
+        state.init_window(make_window(window_id=1))
         state.get_window_state(1).previous_column_position = 2
         correlator = make_column_fullscreen_correlator(state)
 
@@ -628,6 +648,7 @@ class TestCorrelateColumnFullscreen:
         """Fullscreen event after max_delay should not correlate."""
         mock_time.monotonic.side_effect = [100.0, 101.0]  # 1s apart > 0.5s default
         state = StateTracker()
+        state.init_window(make_window(window_id=1))
         state.get_window_state(1).previous_column_position = 0
         correlator = make_column_fullscreen_correlator(state)
 
@@ -640,6 +661,7 @@ class TestCorrelateColumnFullscreen:
         """Fullscreen event within max_delay should correlate."""
         mock_time.monotonic.side_effect = [100.0, 100.3]  # 0.3s apart < 0.5s default
         state = StateTracker()
+        state.init_window(make_window(window_id=1))
         state.get_window_state(1).previous_column_position = 0
         correlator = make_column_fullscreen_correlator(state)
 
@@ -659,6 +681,7 @@ class TestRestoreToColumn:
         win = make_window(window_id=10)
         state = StateTracker()
         state.active_window = win
+        state.init_window(win)
         state.get_window_state(10).previous_column_members = [20, 30]
         state.get_window_state(10).previous_column_position = 2
         niri = MagicMock()
@@ -680,6 +703,7 @@ class TestRestoreToColumn:
         win = make_window(window_id=10)
         state = StateTracker()
         state.active_window = win
+        state.init_window(win)
         state.get_window_state(10).previous_column_members = [20, 30]
         state.get_window_state(10).previous_column_position = 0
         niri = MagicMock()
@@ -703,6 +727,7 @@ class TestRestoreToColumn:
         win = make_window(window_id=10)
         state = StateTracker()
         state.active_window = win
+        state.init_window(win)
         state.get_window_state(10).previous_column_members = [20, 30]
         state.get_window_state(10).previous_column_position = 1
         niri = MagicMock()
@@ -725,6 +750,7 @@ class TestRestoreToColumn:
         other_win = make_window(window_id=99)
         state = StateTracker()
         state.active_window = other_win  # different window is active
+        state.init_window(win)
         state.get_window_state(10).previous_column_members = [20, 30]
         niri = MagicMock()
 
@@ -744,6 +770,7 @@ class TestRestoreToColumn:
         win = make_window(window_id=10)
         state = StateTracker()
         state.active_window = win
+        state.init_window(win)
         niri = MagicMock()
 
         event = VnrWindowFullscreenClosed(window=win, output="DP-1")

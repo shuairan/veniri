@@ -95,3 +95,17 @@ sequences {
 ```
 
 This only applies to the **active (focused) window**. If the window was not in a column stack before going fullscreen, the action has no effect.
+
+
+### open-windowed-fullscreen
+
+https://github.com/niri-wm/niri/pull/3687
+
+```
+rules {
+    on "WindowOpenedOrChanged" {
+        match at-startup=true app-id="FFPWA-01KHB1whatever9QGDZT"
+        niri-cmd "toggle-windowed-fullscreen" id="{id}"
+    }
+}
+```

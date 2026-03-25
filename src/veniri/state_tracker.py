@@ -25,6 +25,7 @@ class WindowState:
     output: str
     is_fullscreen: bool
     is_in_column_stack: bool = False
+    is_new: bool = True
     previous_column_members: list[int] | None = None
     previous_column_position: int | None = None
 
@@ -54,11 +55,18 @@ class StateTracker:
         self.active_output = output
         return output.name
 
-    # --- Window States ---
+    # -- Window storage and state
+
+    def init_window(self, window: Window):
+        self.windows[window.id] = window
+        if window.id not in self._window_states:
+            self._window_states[window.id] = WindowState(output="unknown", is_fullscreen=False, is_new=True)
+        else:
+            self._window_states[window.id].is_new = False
 
     def get_window_state(self, window_id: int) -> WindowState:
         if window_id not in self._window_states:
-            self._window_states[window_id] = WindowState(output="unknown", is_fullscreen=False)
+            raise KeyError(f"No state for window {window_id} — init_window() was not called")
         return self._window_states[window_id]
 
     def update_window_output(self, window_id: int, output: str) -> None:
@@ -72,20 +80,21 @@ class StateTracker:
     def remove_window(self, window_id: int) -> None:
         self._window_states.pop(window_id, None)
         self._window_scrolling_positions.pop(window_id, None)
+        self.windows.pop(window_id, None)
 
-    # --- Windows dict ---
+    # --- Windows update ---
 
     def update_windows(self, e: WindowsChanged | WindowOpenedOrChanged | WindowClosed) -> list[int]:
         if isinstance(e, WindowsChanged):
-            self.windows = {win.id: win for win in e.windows}
+            for win in e.windows:
+                self.init_window(win)
             self._init_column_stacks(e.windows)
             return [win.id for win in e.windows]
         if isinstance(e, WindowOpenedOrChanged):
-            self.windows[e.window.id] = e.window
+            self.init_window(e.window)
             return [e.window.id]
         if isinstance(e, WindowClosed):
-            self.windows.pop(e.id, None)
-            self._window_scrolling_positions.pop(e.id, None)
+            self.remove_window(e.id)
             return [e.id]
         logger.error(f"Unknown event type: {type(e).__name__}")
         return []
@@ -95,7 +104,7 @@ class StateTracker:
 
     # --- Column tracking ---
 
-    # TODO: refactor this monster
+    # TODO @sascha: refactor this monster  # noqa: TD003
     def process_position_changes(self, changes: list[tuple[int, WindowLayout]]) -> list[ColumnChange]:
         """Update scrolling positions and detect column membership changes.
 

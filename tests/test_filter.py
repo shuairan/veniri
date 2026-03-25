@@ -5,16 +5,19 @@ from typing import Optional
 import pytest
 from pydantic import BaseModel
 
+from niripy.events import WindowOpenedOrChanged
+
 from veniri.rules.filter import (
+    AtStartupMatcher,
     FilterDirective,
     FilterSet,
     ParamMatcher,
     _is_string_annotation,
     evaluate_filter,
 )
-from veniri.state_tracker import StateTracker
+from veniri.state_tracker import StateTracker, WindowState
 from veniri.veniri_events import VnrWindowChangedMonitor
-from conftest import make_monitor_event
+from conftest import make_monitor_event, make_window_opened_event
 
 
 # ---------------------------------------------------------------------------
@@ -191,3 +194,72 @@ class TestEvaluateFilter:
         event = make_monitor_event(old_output="A", new_output="B")
         fs = FilterSet(matches=[FilterDirective(params={})])
         assert evaluate_filter(event, fs, STATE) is True
+
+
+# ---------------------------------------------------------------------------
+# AtStartupMatcher
+# ---------------------------------------------------------------------------
+
+class TestAtStartupMatcher:
+    M = AtStartupMatcher()
+
+    def _state_with_new_window(self, window_id: int = 1) -> StateTracker:
+        state = StateTracker()
+        state._window_states[window_id] = WindowState(output="DP-1", is_fullscreen=False, is_new=True)
+        return state
+
+    def _state_with_existing_window(self, window_id: int = 1) -> StateTracker:
+        state = StateTracker()
+        state._window_states[window_id] = WindowState(output="DP-1", is_fullscreen=False, is_new=False)
+        return state
+
+    def test_new_window_matches_true(self):
+        event = make_window_opened_event(window_id=1)
+        state = self._state_with_new_window(window_id=1)
+        assert self.M.check("at-startup", True, event, state) is True
+
+    def test_new_window_does_not_match_false(self):
+        event = make_window_opened_event(window_id=1)
+        state = self._state_with_new_window(window_id=1)
+        assert self.M.check("at-startup", False, event, state) is False
+
+    def test_existing_window_matches_false(self):
+        event = make_window_opened_event(window_id=1)
+        state = self._state_with_existing_window(window_id=1)
+        assert self.M.check("at-startup", False, event, state) is True
+
+    def test_existing_window_does_not_match_true(self):
+        event = make_window_opened_event(window_id=1)
+        state = self._state_with_existing_window(window_id=1)
+        assert self.M.check("at-startup", True, event, state) is False
+
+    def test_no_window_field_returns_false(self):
+        event = FlatEvent(title="x", count=1)
+        state = self._state_with_new_window()
+        assert self.M.check("at-startup", True, event, state) is False
+
+    def test_validate_param_accepts_event_with_window(self):
+        self.M.validate_param("at-startup", WindowOpenedOrChanged)  # no error
+
+    def test_validate_param_rejects_event_without_window(self):
+        with pytest.raises(ValueError, match="not supported"):
+            self.M.validate_param("at-startup", FlatEvent)
+
+
+# ---------------------------------------------------------------------------
+# WindowState.is_new via update_windows
+# ---------------------------------------------------------------------------
+
+class TestWindowStateIsNew:
+    def test_new_window_is_new(self):
+        state = StateTracker()
+        event = make_window_opened_event(window_id=42)
+        state.update_windows(event)
+        assert state.get_window_state(42).is_new is True
+
+    def test_existing_window_is_not_new(self):
+        state = StateTracker()
+        event = make_window_opened_event(window_id=42)
+        state.update_windows(event)   # first: new
+        state.update_windows(event)   # second: existing
+        assert state.get_window_state(42).is_new is False

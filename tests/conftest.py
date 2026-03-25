@@ -7,6 +7,8 @@ from niripy.events import NiriEvent
 from niripy.models import Window, WindowLayout
 from reactivex import Subject
 
+from niripy.events import WindowOpenedOrChanged
+
 from veniri.eventstream.rule_engine import RuleEngine
 from veniri.rules.types import Action
 from veniri.state_tracker import StateTracker
@@ -43,6 +45,10 @@ def make_window(*, window_id: int = 1, app_id: str = "test", title: str = "test"
         "workspace_id": workspace_id, "is_focused": False, "is_floating": False,
         "is_urgent": False, "layout": _LAYOUT, "focus_timestamp": None,
     }, context={"instance": _NIRI_MOCK})
+
+
+def make_window_opened_event(*, window_id: int = 1, app_id: str = "test", title: str = "test") -> WindowOpenedOrChanged:
+    return WindowOpenedOrChanged(window=make_window(window_id=window_id, app_id=app_id, title=title))
 
 
 def make_monitor_event(
