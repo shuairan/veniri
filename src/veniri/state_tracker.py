@@ -114,6 +114,11 @@ class StateTracker:
     def get_window(self, window_id: int) -> Window:
         return self.windows[window_id]
 
+    def get_output(self, output_name: str | None) -> Output | None:
+        if output_name is None:
+            return None
+        return next((o for o in self.outputs if o.name == output_name), None)
+
     # --- Workspaces update ---
 
     def update_workspaces(self, workspaces: list[Workspace]) -> list[int]:

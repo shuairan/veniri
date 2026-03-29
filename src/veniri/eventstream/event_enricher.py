@@ -175,17 +175,18 @@ def detect_fullscreen_switch(
 ) -> VnrWindowFullscreenOpened | VnrWindowFullscreenClosed | None:
     """Detect if any window entered or left fullscreen."""
 
+    changed_ids = {window_id for window_id, _ in event.changes}
+
     for window_id, layout in event.changes:
         window = state.windows.get(window_id)
         if window is None:
             logger.warning(f"Window {window_id} not available, skipping")
             continue
         ws = state.get_window_state(window_id)
-        output = next((o for o in state.outputs if o.name == ws.output_name), None)
+        output = state.get_output(ws.output_name)
         # Fall back to active_output_name for the focused window when output is not yet tracked
         if output is None and state.active_window and state.active_window.id == window_id:
-            if state.active_output_name:
-                output = next((o for o in state.outputs if o.name == state.active_output_name), None)
+            output = state.get_output(state.active_output_name)
         if output is None or output.logical is None:
             continue
 
@@ -199,6 +200,14 @@ def detect_fullscreen_switch(
         if was_fullscreen and layout.window_size != output_size:
             state.update_window_fullscreen(window_id, is_fullscreen=False)
             return VnrWindowFullscreenClosed(window=window, output=output.name)
+
+    # A fullscreen window absent from the layout changes has left fullscreen.
+    if state.active_window and state.active_window.id not in changed_ids:
+        win_id = state.active_window.id
+        if win_id in state._window_states and state.get_window_state(win_id).is_fullscreen:
+            state.update_window_fullscreen(win_id, is_fullscreen=False)
+            output_name = state.get_window_state(win_id).output_name or state.active_output_name or ""
+            return VnrWindowFullscreenClosed(window=state.active_window, output=output_name)
 
     return None
 
