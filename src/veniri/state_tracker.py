@@ -137,7 +137,7 @@ class StateTracker:
 
     # --- Column tracking ---
 
-    # TODO: refactor this monster  # noqa: TD002
+    # TODO: refactor this monster
     def process_position_changes(self, changes: list[tuple[int, WindowLayout]]) -> list[ColumnChange]:
         """Update scrolling positions and detect column membership changes.
 

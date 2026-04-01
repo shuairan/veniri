@@ -16,10 +16,10 @@ from veniri.state_tracker import StateTracker
 from veniri.veniri_events import (
     VnrColumnStackFormed,
     VnrWindowChangedMonitor,
-    VnrWindowFullscreenClosed,
-    VnrWindowFullscreenOpened,
     VnrWindowExpelledFromColumnStack,
     VnrWindowExpelledToFullscreen,
+    VnrWindowFullscreenClosed,
+    VnrWindowFullscreenOpened,
 )
 
 

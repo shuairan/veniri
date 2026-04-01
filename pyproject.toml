@@ -57,7 +57,6 @@ extend-select = [
     "TID",      # Some good import practices
     "TC",       # Enforce importing certain types in a TYPE_CHECKING block
     "PTH",      # Use pathlib instead of os.path
-    "TD",       # Be diligent with TODO comments
     "NPY",      # Some numpy-specific things
     "A",   # detect shadowed builtins
     "BLE", # disallow catch-all exceptions
@@ -68,17 +67,16 @@ extend-select = [
     "N",   # enforce naming conventions, e.g. ClassName vs function_name
 ]
 ignore = [
-    "C408",     # micro-optimization;
-    "ISC001",   # conflict w/ formatter, see https://github.com/astral-sh/ruff/issues/8272
-    "PLC0415",  # forbids dynamic imports
-    "RUF067",   # disallows constants in __init__.py
-    "RUF200",   # requires a name for projects
-    "TRY003",   # complains about simple ValueError messages
+    "C408",
+    "ISC001",
+    "PLC0415",
+    "RUF067",
+    "RUF200",
+    "TRY003",
     "PLR6301",
     "ARG002",
     "ANN401",
     "RUF012",
-    "TD003",
 ]
 allowed-confusables = [  # exceptions to RUF002, characters in docstrings
     " ",  # non-breaking space
