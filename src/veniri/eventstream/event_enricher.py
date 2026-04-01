@@ -175,8 +175,6 @@ def detect_fullscreen_switch(
 ) -> VnrWindowFullscreenOpened | VnrWindowFullscreenClosed | None:
     """Detect if any window entered or left fullscreen."""
 
-    changed_ids = {window_id for window_id, _ in event.changes}
-
     for window_id, layout in event.changes:
         window = state.windows.get(window_id)
         if window is None:
@@ -202,12 +200,15 @@ def detect_fullscreen_switch(
             return VnrWindowFullscreenClosed(window=window, output=output.name)
 
     # A fullscreen window absent from the layout changes has left fullscreen.
-    if state.active_window and state.active_window.id not in changed_ids:
-        win_id = state.active_window.id
-        if win_id in state._window_states and state.get_window_state(win_id).is_fullscreen:
-            state.update_window_fullscreen(win_id, is_fullscreen=False)
-            output_name = state.get_window_state(win_id).output_name or state.active_output_name or ""
-            return VnrWindowFullscreenClosed(window=state.active_window, output=output_name)
+    # TODO: Activating triggers a VnrWindowFullscreenClosed for the active window, which just left the column stack!??!
+    #  -> results in a bug for sequences
+    # changed_ids = {window_id for window_id, _ in event.changes}
+    # if state.active_window and state.active_window.id not in changed_ids:
+    #    win_id = state.active_window.id
+    #    if win_id in state._window_states and state.get_window_state(win_id).is_fullscreen:
+    #        state.update_window_fullscreen(win_id, is_fullscreen=False)
+    #        output_name = state.get_window_state(win_id).output_name or state.active_output_name or ""
+    #        return VnrWindowFullscreenClosed(window=state.active_window, output=output_name)
 
     return None
 
