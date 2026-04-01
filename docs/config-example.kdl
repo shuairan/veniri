@@ -1,5 +1,5 @@
 // veniri example config
-// See docs: Configuration.md, Rules.md, Features.md
+// See docs: Configuration.md, Rules.md, Filters.md, Actions.md, Sequences.md
 
 rules {
     // Apply per-output column width when a window moves between monitors

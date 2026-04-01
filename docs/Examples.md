@@ -1,4 +1,6 @@
-## Examples
+# Examples
+
+## Basics
 
 ### React to a niri event
 
@@ -8,22 +10,6 @@ rules {
         match app-id=r#"^com.mitchellh.ghostty$"# title="float"
         spawn-sh "notify-send 'ghostty float window detected'"
         niri-cmd "move-window-to-floating" id="{id}"
-    }
-}
-```
-
-### React to a veniri event
-
-```kdl
-rules {
-    on "VnrWindowFullscreenOpened" {
-        match output="DP-1"
-        spawn-sh "notify-send 'Fullscreen on main display'"
-    }
-
-    on "VnrWindowFullscreenClosed" {
-        match output="DP-1"
-        spawn-sh "notify-send 'Left fullscreen'"
     }
 }
 ```
@@ -39,31 +25,6 @@ rules {
 }
 ```
 
-### Multiple actions per rule
-
-All actions fire in order when the event matches:
-
-```kdl
-rules {
-    on "VnrWindowChangedMonitor" {
-        apply-default-column-width
-        spawn-sh "notify-send 'Window moved to {new_output}'"
-    }
-}
-```
-
-### Filter with regex
-
-String fields are matched using regex (`re.search`), so partial matches work:
-
-```kdl
-rules {
-    on "WindowOpenedOrChanged" {
-        match app-id="firefox" title=r"^Private Browsing"
-        spawn-sh "echo private browsing window"
-    }
-}
-```
 
 ### Multiple match directives (OR)
 
@@ -79,7 +40,24 @@ rules {
 }
 ```
 
-### Restore window to column after fullscreen
+
+## Disable Notifications while gaming in Fullscreen
+
+```kdl
+rules {
+    on "VnrWindowFullscreenOpened" {
+        match output="DP-1" app-id="steam"
+        spawn-sh "qs -c noctalia-shell ipc call notifications enableDND"
+    }
+
+    on "VnrWindowFullscreenClosed" {
+        match output="DP-1"
+        spawn-sh "qs -c noctalia-shell ipc call notifications disableDND"
+    }
+}
+```
+
+## Restore window to column (on fullscreen close)
 
 When the focused window leaves a column stack to go fullscreen, veniri remembers its position. `restore-to-column` puts it back when fullscreen closes:
 
@@ -97,11 +75,12 @@ sequences {
 This only applies to the **active (focused) window**. If the window was not in a column stack before going fullscreen, the action has no effect.
 
 
-### open-windowed-fullscreen
+
+## open-windowed-fullscreen
 
 https://github.com/niri-wm/niri/pull/3687
 
-```
+```kdl
 rules {
     on "WindowOpenedOrChanged" {
         match at-startup=true app-id="FFPWA-01KHB1whatever9QGDZT"

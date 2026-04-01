@@ -1,0 +1,67 @@
+# Filters
+
+Rules and sequence steps support `match` and `exclude` directives to control which events trigger actions.
+Fields of nested objects (e.g. `window.app-id`) are accessible directly by their sub-field name.
+
+## `match`
+
+Includes events where the given fields match. Multiple fields within one `match` directive are AND-combined:
+
+```kdl
+match app-id="firefox" title="YouTube"
+// → matches only if BOTH fields match
+```
+
+Multiple `match` directives are OR-combined — any one matching is enough:
+
+```kdl
+on "VnrWindowFullscreenOpened" {
+    match output="DP-1"
+    match output="DP-2"
+    // → matches fullscreen on DP-1 OR DP-2
+}
+```
+
+If no `match` directives are present, all events of the given type are accepted.
+
+## `exclude`
+
+Rejects events where the given fields match. Excludes take priority — if any `exclude` matches, the event is rejected regardless of `match` directives:
+
+```kdl
+on "WindowOpenedOrChanged" {
+    match app-id="firefox"
+    exclude title="Private Browsing"
+    // → matches firefox windows, except private browsing
+}
+```
+
+Multiple `exclude` directives are OR-combined (any matching exclude rejects the event).
+
+## String matching
+
+String fields are matched using `re.search` — partial matches work by default. Use `^`/`$` anchors for exact matches. Raw string literals (`r#"..."#` or `r"..."`) are useful for patterns with special characters:
+
+```kdl
+match app-id=r#"^com.mitchellh.ghostty$"#
+match title=r"^Private Browsing"
+```
+
+Non-string fields (e.g. booleans, numbers) use exact equality.
+
+## Field names
+
+Hyphens and underscores are interchangeable — `app-id` and `app_id` both work. Invalid field names are caught at config load time; the error message lists all valid fields for that event type.
+
+## Special params
+
+### `at-startup`
+
+Only available on `WindowOpenedOrChanged`. Matches `true` for windows that were already open when veniri started, `false` for windows opened afterwards:
+
+```kdl
+on "WindowOpenedOrChanged" {
+    match at-startup=true app-id="myapp"
+    niri-cmd "toggle-windowed-fullscreen" id="{id}"
+}
+```
