@@ -30,6 +30,9 @@ class RuleEngine:
             if not evaluate_filter(event, rule.filter, self.state):
                 return
             for action in rule.actions:
+                window = getattr(event, "window", None)
+                event_desc = f" (app-id={window.app_id})" if window else ""
+                logger.info(f"rule: {rule.event_type.__name__}{event_desc} → action: {action.name}")
                 try:
                     action.execute(event, self.niri, self.state)
                 except Exception as e:  # noqa: BLE001

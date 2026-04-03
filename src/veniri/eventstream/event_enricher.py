@@ -65,7 +65,7 @@ class EventEnricher:
             of_type(WindowFocusChanged),
             ops.map(self._on_focus_changed),
         ).subscribe(
-            on_next=lambda window_id: logger.info(f"Active window: {window_id}"),
+            on_next=lambda window_id: logger.debug(f"Active window: id={window_id}"),
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
