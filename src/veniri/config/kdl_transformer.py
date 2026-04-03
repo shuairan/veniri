@@ -126,7 +126,10 @@ def _transform_actions(parent: Node) -> list[dict[str, Any]]:
 
 
 def _transform_matches(parent: Node) -> list[dict[str, Any]]:
-    return [dict(child.props) for child in parent.nodes if child.name == "match"]
+    matches = [dict(child.props) for child in parent.nodes if child.name == "match"]
+    if parent.props:
+        matches.insert(0, dict(parent.props))
+    return matches
 
 
 def _transform_excludes(parent: Node) -> list[dict[str, Any]]:

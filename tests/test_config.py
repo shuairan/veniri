@@ -124,6 +124,41 @@ rules {
         assert rules[0]["matches"][0] == {"output": "DP-1"}
         assert rules[0]["matches"][1] == {"output": "DP-2"}
 
+    def test_inline_match_shorthand(self):
+        doc = kdl.parse("""\
+rules {
+    on "VnrWindowFullscreenOpened" output="DP-1" {
+        spawn-sh "echo"
+    }
+}
+""")
+        rules = transform_kdl_document(doc)["rules"]
+        assert rules[0]["matches"] == [{"output": "DP-1"}]
+
+    def test_inline_match_multiple_props_are_and_combined(self):
+        doc = kdl.parse("""\
+rules {
+    on "VnrWindowFullscreenOpened" output="DP-1" app-id="foo" {
+        spawn-sh "echo"
+    }
+}
+""")
+        rules = transform_kdl_document(doc)["rules"]
+        # All inline props become ONE FilterDirective → AND semantics
+        assert rules[0]["matches"] == [{"output": "DP-1", "app-id": "foo"}]
+
+    def test_inline_match_combined_with_match_child(self):
+        doc = kdl.parse("""\
+rules {
+    on "VnrWindowFullscreenOpened" output="DP-1" {
+        match output="DP-2"
+        spawn-sh "echo"
+    }
+}
+""")
+        rules = transform_kdl_document(doc)["rules"]
+        assert rules[0]["matches"] == [{"output": "DP-1"}, {"output": "DP-2"}]
+
     def test_no_rules_node_returns_empty(self):
         doc = kdl.parse("""\
 outputs {

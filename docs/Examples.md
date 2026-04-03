@@ -59,6 +59,8 @@ rules {
 
 ## Restore window to column (on fullscreen close)
 
+https://github.com/niri-wm/niri/issues/426
+
 When the focused window leaves a column stack to go fullscreen, veniri remembers its position. `restore-to-column` puts it back when fullscreen closes:
 
 ```kdl

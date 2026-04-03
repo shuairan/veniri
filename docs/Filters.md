@@ -24,6 +24,42 @@ on "VnrWindowFullscreenOpened" {
 
 If no `match` directives are present, all events of the given type are accepted.
 
+## Inline shorthand
+
+Match conditions can be written directly on the `on` line as a shorthand for a single `match` directive:
+
+```kdl
+// shorthand
+on "ConfigLoaded" failed=true {
+    spawn-sh "notify-send 'Config loading failed'"
+}
+
+// equivalent to
+on "ConfigLoaded" {
+    match failed=true
+    spawn-sh "notify-send 'Config loading failed'"
+}
+```
+
+Multiple inline fields are AND-combined within the same implicit `match` directive — identical to writing them all in one `match`:
+
+```kdl
+on "VnrWindowChangedMonitor" app-id="dev.zed.Zed" pid="175167" {
+    spawn-sh "notify-send 'ZED moved monitors'"
+}
+// → fires only if BOTH app-id AND pid match
+```
+
+Mixing inline fields with explicit `match` directives is allowed. The inline fields form one directive; additional `match` directives are OR-combined with it:
+
+```kdl
+on "VnrWindowFullscreenOpened" app-id="firefox" {
+    match app-id="vivaldi"
+    spawn-sh "notify-send 'browser fullscreen'"
+}
+// → fires if app-id is firefox OR vivaldi
+```
+
 ## `exclude`
 
 Rejects events where the given fields match. Excludes take priority — if any `exclude` matches, the event is rejected regardless of `match` directives:

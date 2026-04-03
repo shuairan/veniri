@@ -3,16 +3,16 @@
 
 rules {
     // Apply per-output column width when a window moves between monitors
-    on "VnrWindowChangedMonitor" {
+    /-on "VnrWindowChangedMonitor" {
         apply-default-column-width
     }
 
-    on "VnrWindowFullscreenOpened" {
+    /-on "VnrWindowFullscreenOpened" {
         match app-id="steam"
         spawn-sh "qs -c noctalia-shell ipc call notifications enableDND"
     }
     // currently "fullscreen close" will not be emitted when fullscreened window quits!
-    on "VnrWindowFullscreenClosed" {
+    /-on "VnrWindowFullscreenClosed" {
         match app-id="steam"
         spawn-sh "qs -c noctalia-shell ipc call notifications disableDND"
     }
@@ -32,8 +32,7 @@ rules {
     }
 
     // React to niri config reload failures
-    on "ConfigLoaded" {
-        match failed=true
+    on "ConfigLoaded" failed=true {
         spawn-sh "notify-send 'Config loading failed'"
     }
 }
