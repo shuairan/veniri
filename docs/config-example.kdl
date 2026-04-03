@@ -31,6 +31,11 @@ rules {
         spawn-sh "notify-send 'firefox window (not private)'"
     }
 
+    // VnrWindowFocused enriches WindowFocusChanged with the full window object
+    on "VnrWindowFocused" app-id="dev.zed.Zed" {
+        spawn-sh "notify-send 'Zed focused'"
+    }
+
     // React to niri config reload failures
     on "ConfigLoaded" failed=true {
         spawn-sh "notify-send 'Config loading failed'"

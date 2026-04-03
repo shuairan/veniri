@@ -27,6 +27,7 @@ from veniri.veniri_events import (
     VnrWindowChangedMonitor,
     VnrWindowExpelledFromColumnStack,
     VnrWindowExpelledToFullscreen,
+    VnrWindowFocused,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
 )
@@ -133,7 +134,9 @@ class EventEnricher:
             if event.id is not None:
                 window = self.niri.get_focused_window()
                 output = self.niri.get_focused_output()
-                return self.state.track_focused_window(window, output.name)
+                self.state.track_focused_window(window, output.name)
+                self.events.on_next(VnrWindowFocused(window=window, output=output.name))
+                return event.id
             self.state.active_window = None
         except Exception as e:  # noqa: BLE001
             logger.error(f"Error tracking window: {e}")

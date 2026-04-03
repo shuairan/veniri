@@ -44,6 +44,7 @@ veniri emits additional higher-level events derived from niri's event stream.
 
 | Event | Fields | Description |
 |---|---|---|
+| `VnrWindowFocused` | `window`, `output` | Window received focus (enriched from `WindowFocusChanged`) |
 | `VnrWindowChangedMonitor` | `window`, `old-output`, `new-output` | Window moved to a different output |
 | `VnrWindowFullscreenOpened` | `window`, `output` | Window entered fullscreen |
 | `VnrWindowFullscreenClosed` | `window`, `output` | Window left fullscreen |

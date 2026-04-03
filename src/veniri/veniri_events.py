@@ -10,6 +10,11 @@ class VeniriEvent(BaseModel):
 AnyEvent = NiriEvent | VeniriEvent
 
 
+class VnrWindowFocused(VeniriEvent):
+    window: Window
+    output: str
+
+
 class VnrWindowChangedMonitor(VeniriEvent):
     window: Window
     old_output: str
