@@ -110,8 +110,6 @@ or an abbreviation: **V**ersatile **E**vents & **N**ative **I**PC **R**ules **I*
 
 ## Roadmap
 
-* Improvements
-  * Automatic config reloading
 * Config
   * loop detection/warning
   * Trivia detection (suggest niri configuration if possible)

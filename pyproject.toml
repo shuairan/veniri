@@ -12,6 +12,7 @@ dependencies = [
     "reactivex>=4.1.0",
     "rich>=14.3.3",
     "typer>=0.24.1",
+    "watchfiles>=1.1.1",
 ]
 
 [dependency-groups]
