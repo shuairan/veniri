@@ -41,7 +41,7 @@ on "ConfigLoaded" {
 }
 ```
 
-Multiple inline fields are AND-combined within the same implicit `match` directive — identical to writing them all in one `match`:
+Multiple inline fields are AND-combined within the same implicit `match` directive (identical to writing them all in one `match`):
 
 ```kdl
 on "VnrWindowChangedMonitor" app-id="dev.zed.Zed" pid="175167" {
@@ -76,7 +76,7 @@ Multiple `exclude` directives are OR-combined (any matching exclude rejects the 
 
 ## String matching
 
-String fields are matched using `re.search` — partial matches work by default. Use `^`/`$` anchors for exact matches. Raw string literals (`r#"..."#` or `r"..."`) are useful for patterns with special characters:
+String fields are matched using `re.search` (partial matches work by default). Use `^`/`$` anchors for exact matches. Raw string literals (`r#"..."#` or `r"..."`) are useful for patterns with special characters:
 
 ```kdl
 match app-id=r#"^com.mitchellh.ghostty$"#
@@ -87,7 +87,7 @@ Non-string fields (e.g. booleans, numbers) use exact equality.
 
 ## Field names
 
-Hyphens and underscores are interchangeable — `app-id` and `app_id` both work. Invalid field names are caught at config load time; the error message lists all valid fields for that event type.
+Hyphens and underscores are interchangeable (`app-id` and `app_id` both work). Invalid field names are caught at config load time; the error message lists all valid fields for that event type.
 
 ## Special params
 

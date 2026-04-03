@@ -29,14 +29,15 @@ See the [niri IPC docs](https://docs.rs/niri-ipc/latest/niri_ipc/enum.Event.html
 
 Common examples:
 
-| Event | Description |
-|---|---|
-| `WindowOpenedOrChanged` | A window was opened or its properties changed |
-| `WindowClosed` | A window was closed |
-| `WindowFocusChanged` | The focused window changed |
-| `WorkspaceActivated` | A workspace was activated |
-| `WindowLayoutsChanged` | Window layout changed (size, position) |
-| `ConfigLoaded` | niri config was loaded — useful to detect reload failures (`match failed=true`) |
+| Event | Description                                                                    |
+|---|--------------------------------------------------------------------------------|
+| `WindowOpenedOrChanged` | A window was opened or its properties changed                                  |
+| `WindowClosed` | A window was closed                                                            |
+| `WindowFocusChanged` | The focused window changed                                                     |
+| `WorkspaceActivated` | A workspace was activated                                                      |
+| `WindowLayoutsChanged` | Window layout changed (size, position)                                         |
+
+(todo: CLI command to list all events and available fields)
 
 ### veniri events
 

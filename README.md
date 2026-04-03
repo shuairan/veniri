@@ -27,8 +27,7 @@ veniri is configured via a `config.kdl` file.
 A full example with all available options is at [docs/config-example.kdl](docs/config-example.kdl).
 
 For details see: [Configuration](docs/Configuration.md), [Features](docs/Features.md).
-
-> **[→ Examples](docs/Examples.md)** — ready-to-use rule snippets for common use cases.
+**[Examples](docs/Examples.md)**: ready-to-use rule snippets for common use cases.
 
 > _Note: breaking changes are possible until a stable release._
 

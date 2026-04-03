@@ -47,7 +47,7 @@ def _run(config_path: Path = _DEFAULT_CONFIG) -> None:
         console.print(f"[bold red]Failed to load config:[/] {e}")
         raise typer.Exit(1)
 
-    console.print(Panel(f"Starting veniri — config: [cyan]{config_path}[/]", expand=False))
+    console.print(Panel(f"Starting veniri |> config: [cyan]{config_path}[/]", expand=False))
 
     niripy = Instance()
     processor = EventProcessor(niripy)

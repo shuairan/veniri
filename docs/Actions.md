@@ -24,7 +24,7 @@ Fires a niri action via IPC. Any action from the [niri IPC docs](https://docs.rs
 niri-cmd "focus-column-right"
 ```
 
-With parameters — `{field}` templates are resolved from the event:
+With placeholder parameters `{field}` templates are resolved from the event:
 
 ```kdl
 niri-cmd "move-window-to-floating" id="{id}"

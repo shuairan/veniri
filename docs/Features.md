@@ -5,7 +5,7 @@ Features are custom actions which can be applied for specific event types.
 ## apply-default-column-width
 Supported event: `VnrWindowChangedMonitor`
 
-Automatically sets the column width when a window moves between outputs — so windows adapt to each monitor's preferred layout.
+Automatically sets the column width when a window moves between outputs, windows adapt to each monitor's preferred layout.
 
 ### Configuration
 
