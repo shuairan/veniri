@@ -43,8 +43,7 @@ sequences {
         on "WindowOpenedOrChanged" { match app_id="firefox"; }
         on "WindowOpenedOrChanged" { match title=r"Bitwarden"; }
         niri-cmd "move-window-to-floating" id="{id}"
-        niri-cmd "set-window-height" id="{id}" change="{'SetFixed': 600}"
-        niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
+        set-window-size id="{id}" width=500 height=600
     }
 
     // Track fullscreen toggle within 10s, with custom actions for each sequence step

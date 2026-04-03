@@ -53,6 +53,8 @@ veniri emits additional higher-level events derived from niri's event stream.
 
 The `window` field is a niri [Window](https://docs.rs/niri-ipc/latest/niri_ipc/struct.Window.html) object — its sub-fields (`id`, `app-id`, `title`, etc.) can be used directly in `match`/`exclude`.
 
+> **Note:** Synthetic veniri events are derived by comparing each incoming niri event against the previous state. They are emitted *after* the niri event that triggered them, never simultaneously with it.
+
 > **Note:** Fullscreen and column events only track the **active (focused) window**. Changes triggered externally on non-focused windows (e.g. via `niri msg action fullscreen-window --id …`) are not detected.
 
 ## Execution model
