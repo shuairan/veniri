@@ -18,8 +18,7 @@ rules {
 
 ```kdl
 rules {
-    on "ConfigLoaded" {
-        match failed=true
+    on "ConfigLoaded" failed=true {
         spawn-sh "notify-send 'niri config reload failed'"
     }
 }
@@ -87,6 +86,17 @@ rules {
     on "WindowOpenedOrChanged" {
         match at-startup=true app-id="FFPWA-01KHB1whatever9QGDZT"
         niri-cmd "toggle-windowed-fullscreen" id="{id}"
+    }
+}
+```
+
+
+## Disable column feature
+
+```kdl
+rules {
+    on "VnrColumnStackFormed" {
+        niri-cmd "expel-window-from-column"
     }
 }
 ```
