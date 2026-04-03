@@ -6,6 +6,7 @@ from typing import Annotated
 
 import typer
 import watchfiles
+from kdl import ParseError
 from niripy import Instance
 from pydantic import ValidationError
 from rich.console import Console
@@ -19,39 +20,25 @@ from veniri.logger import logger
 
 console = Console()
 
-
-def _format_validation_error(err: ValidationError) -> str:
-    """Extract human-readable messages from a Pydantic ValidationError."""
-    lines = []
-    for e in err.errors():
-        loc = " → ".join(str(part) for part in e["loc"] if part != "__root__")
-        msg = e["msg"].removeprefix("Value error, ")
-        if loc:
-            lines.append(f"  {loc}: {msg}")
-        else:
-            lines.append(f"  {msg}")
-    return "\n".join(lines)
-
-
 _DEFAULT_CONFIG = Path.home() / ".config" / "veniri" / "config.kdl"
 
 
-def _build_processor(niripy: Instance, config_path: Path) -> EventProcessor | None:
+def _build_processor(niripy: Instance, config_loader: ConfigLoader) -> EventProcessor | None:
     """Load config and build a fresh EventProcessor. Returns None on config error."""
     try:
-        config = ConfigLoader(config_path)
+        config = config_loader.load()
+        processor = EventProcessor(niripy)
+        processor.init_rules(config)
+        return processor
     except ValidationError as e:
-        logger.error(f"config: reload failed — {_format_validation_error(e)} (keeping current config)")
+        logger.error(f"config: invalid:\n{ConfigLoader.format_error(e)}")
+        return None
+    except ParseError as e:
+        logger.error(f"config: parse error: {e}")
         return None
     except Exception as e:  # noqa: BLE001
-        logger.error(f"config: reload failed — {e} (keeping current config)")
+        logger.error(f"config: load failed: {e}")
         return None
-    processor = EventProcessor(niripy)
-    for rule in config.rules_config:
-        processor.rules.register_rule(rule)
-    for sequence_rule in config.sequence_rules_config:
-        processor.rules.register_sequence_rule(sequence_rule)
-    return processor
 
 
 async def _event_loop(niripy: Instance, processor: EventProcessor) -> None:
@@ -59,20 +46,20 @@ async def _event_loop(niripy: Instance, processor: EventProcessor) -> None:
         processor.process_niri_event(event)
 
 
-async def _run_loop(config_path: Path, niripy: Instance) -> None:
+async def _run_loop(config_loader: ConfigLoader, niripy: Instance) -> None:
     # Config was already validated in _run(); loading it again is safe.
-    config = ConfigLoader(config_path)
-    processor = EventProcessor(niripy)
-    for rule in config.rules_config:
-        processor.rules.register_rule(rule)
-    for sequence_rule in config.sequence_rules_config:
-        processor.rules.register_sequence_rule(sequence_rule)
+    config_path = config_loader.path
+
+    processor = _build_processor(niripy, config_loader)
+
+    if processor is None:
+        raise typer.Exit(1)
 
     event_task: asyncio.Task[None] = asyncio.create_task(_event_loop(niripy, processor))
 
     async for _ in watchfiles.awatch(config_path):
         logger.info(f"config: reloading '{config_path}'")
-        new_processor = _build_processor(niripy, config_path)
+        new_processor = _build_processor(niripy, config_loader)
         if new_processor is not None:
             event_task.cancel()
             await asyncio.wait({event_task})
@@ -84,13 +71,10 @@ async def _run_loop(config_path: Path, niripy: Instance) -> None:
 def _run(config_path: Path = _DEFAULT_CONFIG) -> None:
     """Start the veniri daemon."""
     try:
-        ConfigLoader(config_path)  # validate at startup; errors exit with a clear message
+        config_loader = ConfigLoader(config_path)  # validate at startup; errors exit with a clear message
     except FileNotFoundError:
         console.print(f"[bold red]Config not found:[/] {config_path}")
         console.print("[dim]Run [bold]veniri init[/] to create a default config.[/]")
-        raise typer.Exit(1)
-    except ValidationError as e:
-        console.print(f"[bold red]Config error:[/]\n{_format_validation_error(e)}")
         raise typer.Exit(1)
     except Exception as e:  # noqa: BLE001
         console.print(f"[bold red]Failed to load config:[/] {e}")
@@ -101,7 +85,7 @@ def _run(config_path: Path = _DEFAULT_CONFIG) -> None:
     niripy = Instance()
 
     try:
-        asyncio.run(_run_loop(config_path, niripy))
+        asyncio.run(_run_loop(config_loader, niripy))
     except KeyboardInterrupt:
         logger.info("Shutting down...")
 

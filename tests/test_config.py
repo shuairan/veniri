@@ -421,7 +421,7 @@ outputs {
     }
 }
 """)
-        config = ConfigLoader(cfg)
+        config = ConfigLoader(cfg).load()
 
         assert config.outputs_config is not None
         assert config.outputs_config["DP-1"].default_column_width == 0.5
@@ -451,7 +451,7 @@ rules {
     }
 }
 """)
-        config = ConfigLoader(cfg)
+        config = ConfigLoader(cfg).load()
         assert config.outputs_config is None
         assert len(config.rules_config) == 1
         assert config.sequence_rules_config == []
@@ -459,14 +459,14 @@ rules {
     def test_empty_config(self, tmp_path):
         cfg = tmp_path / "config.kdl"
         cfg.write_text("\n")
-        config = ConfigLoader(cfg)
+        config = ConfigLoader(cfg).load()
         assert config.outputs_config is None
         assert config.rules_config == []
         assert config.sequence_rules_config == []
 
     def test_missing_file_raises(self, tmp_path):
         with pytest.raises(FileNotFoundError):
-            ConfigLoader(tmp_path / "nonexistent.kdl")
+            ConfigLoader(tmp_path / "nonexistent.kdl").load()
 
     def test_outputs_config_injected_into_action(self, tmp_path):
         cfg = tmp_path / "config.kdl"
@@ -482,7 +482,7 @@ outputs {
     }
 }
 """)
-        config = ConfigLoader(cfg)
+        config = ConfigLoader(cfg).load()
         action = config.rules_config[0].actions[0]
         assert isinstance(action, ApplyDefaultColumnWidthAction)
         assert action.outputs_config is not None
@@ -500,7 +500,7 @@ rules {
     }
 }
 """)
-        config = ConfigLoader(cfg)
+        config = ConfigLoader(cfg).load()
         rule = config.rules_config[0]
         assert len(rule.filter.matches) == 2
         assert len(rule.filter.excludes) == 1

@@ -66,7 +66,7 @@ class StateTracker:
         else:
             self._window_states[window.id].is_new = False
             if window.is_focused and self.active_window != window:
-                logger.info("active window changed!")
+                logger.info("active window changed")
                 self.active_window = window
 
     def _get_output_name_for_window(self, window: Window) -> str | None:

@@ -8,6 +8,7 @@ from niripy.events import (
 from reactivex import Subject
 from reactivex import operators as ops
 
+from veniri.config.config_loader import VeniriConfig
 from veniri.eventstream.event_enricher import EventEnricher
 from veniri.eventstream.functions import of_type
 from veniri.eventstream.rule_engine import RuleEngine
@@ -63,6 +64,12 @@ class EventProcessor:
             self.events.on_next(event)
         except Exception as e:  # noqa: BLE001
             logger.error(f"Error processing event: {e}")
+
+    def init_rules(self, config: VeniriConfig):
+        for rule in config.rules_config:
+            self.rules.register_rule(rule)
+        for sequence_rule in config.sequence_rules_config:
+            self.rules.register_sequence_rule(sequence_rule)
 
 
 def _fmt_veniri_event(e: VeniriEvent) -> str:
