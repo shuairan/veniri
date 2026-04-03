@@ -27,6 +27,13 @@ from veniri.veniri_events import (
 # Helpers
 # ---------------------------------------------------------------------------
 
+def _workspace(ws_id: int = 1, output_name: str = "DP-1"):
+    ws = MagicMock()
+    ws.id = ws_id
+    ws.output_name = output_name
+    return ws
+
+
 def _output(name: str = "DP-1", width: int = 1920, height: int = 1080):
     output = MagicMock()
     output.name = name
@@ -60,10 +67,11 @@ def _layout_changed_empty():
 # ===========================================================================
 
 class TestDetectMonitorSwitch:
-    def test_returns_none_when_no_active_output(self):
+    def test_returns_none_when_no_workspace(self):
+        """Window has no workspace registered — cannot determine output."""
         state = StateTracker()
-        state.active_output_name = None
-        win = make_window()
+        win = make_window(workspace_id=None)
+        state.init_window(win)
         event = _window_opened_or_changed(win)
 
         assert detect_monitor_switch(state, event) is None
@@ -71,7 +79,7 @@ class TestDetectMonitorSwitch:
     def test_returns_none_for_first_event_unknown_output(self):
         """First event for a window — old output_name is None, no switch detected."""
         state = StateTracker()
-        state.active_output_name = "DP-1"
+        state.workspaces[1] = _workspace(1, "DP-1")
         win = make_window()
         state.init_window(win)
         event = _window_opened_or_changed(win)
@@ -83,7 +91,7 @@ class TestDetectMonitorSwitch:
 
     def test_returns_none_when_output_unchanged(self):
         state = StateTracker()
-        state.active_output_name = "DP-1"
+        state.workspaces[1] = _workspace(1, "DP-1")
         win = make_window()
         state.init_window(win)
         state.update_window_output(win.id, "DP-1")
@@ -93,7 +101,7 @@ class TestDetectMonitorSwitch:
 
     def test_detects_output_change(self):
         state = StateTracker()
-        state.active_output_name = "DP-2"
+        state.workspaces[1] = _workspace(1, "DP-2")
         win = make_window()
         state.init_window(win)
         state.update_window_output(win.id, "DP-1")
@@ -107,7 +115,7 @@ class TestDetectMonitorSwitch:
 
     def test_updates_state_after_detection(self):
         state = StateTracker()
-        state.active_output_name = "DP-2"
+        state.workspaces[1] = _workspace(1, "DP-2")
         win = make_window()
         state.init_window(win)
         state.update_window_output(win.id, "DP-1")
@@ -118,7 +126,7 @@ class TestDetectMonitorSwitch:
 
     def test_updates_state_even_without_switch(self):
         state = StateTracker()
-        state.active_output_name = "DP-1"
+        state.workspaces[1] = _workspace(1, "DP-1")
         win = make_window()
         state.init_window(win)
         event = _window_opened_or_changed(win)

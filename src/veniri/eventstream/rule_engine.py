@@ -24,6 +24,12 @@ class RuleEngine:
         self.niri = niri
         self.events = events
         self.state = state
+        self._subscriptions: list = []
+
+    def dispose(self) -> None:
+        for sub in self._subscriptions:
+            sub.dispose()
+        self._subscriptions.clear()
 
     def register_rule(self, rule: RuleConfig) -> None:
         def execute_all(event: AnyEvent) -> None:
@@ -38,9 +44,9 @@ class RuleEngine:
                 except Exception as e:  # noqa: BLE001
                     logger.error(f"Action '{action.name}' failed: {e}")
 
-        self.events.pipe(of_type(rule.event_type)).subscribe(
+        self._subscriptions.append(self.events.pipe(of_type(rule.event_type)).subscribe(
             on_next=execute_all, on_error=lambda e: logger.error(f"Rule error: {e}"),
-        )
+        ))
 
     def register_sequence_rule(self, rule: SequenceRuleConfig) -> None:
         reducer = make_sequence_reducer(rule, self.state, self.niri)
@@ -52,11 +58,11 @@ class RuleEngine:
                 except Exception as e:  # noqa: BLE001
                     logger.error(f"Sequence action '{action.name}' failed: {e}")
 
-        self.events.pipe(
+        self._subscriptions.append(self.events.pipe(
             ops.timestamp(),
             ops.scan(reducer, SequenceState()),
             ops.filter(lambda s: isinstance(s, CompletedSequenceState)),
         ).subscribe(
             on_next=execute_final,
             on_error=lambda e: logger.error(f"Sequence error: {e}"),
-        )
+        ))

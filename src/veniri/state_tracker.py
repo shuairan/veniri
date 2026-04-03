@@ -61,15 +61,15 @@ class StateTracker:
     def init_window(self, window: Window):
         self.windows[window.id] = window
         if window.id not in self._window_states:
-            output_name = self._get_output_name_for_window(window)
+            output_name = self.get_output_name_for_window(window)
             self._window_states[window.id] = WindowState(output_name=output_name, is_fullscreen=False, is_new=True)
         else:
             self._window_states[window.id].is_new = False
             if window.is_focused and self.active_window != window:
-                logger.info("active window changed")
+                logger.debug("active window changed")
                 self.active_window = window
 
-    def _get_output_name_for_window(self, window: Window) -> str | None:
+    def get_output_name_for_window(self, window: Window) -> str | None:
         if window.workspace_id is not None:
             ws = self.workspaces.get(window.workspace_id)
             if ws is not None:

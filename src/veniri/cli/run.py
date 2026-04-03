@@ -63,6 +63,7 @@ async def _run_loop(config_loader: ConfigLoader, niripy: Instance) -> None:
         if new_processor is not None:
             event_task.cancel()
             await asyncio.wait({event_task})
+            processor.dispose()
             processor = new_processor
             event_task = asyncio.create_task(_event_loop(niripy, processor))
             logger.info("config: reloaded successfully")

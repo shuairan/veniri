@@ -22,12 +22,21 @@ class EventProcessor:
         self.niri = niri
         self.state = StateTracker()
         self.events: Subject[AnyEvent] = Subject()
+        self._subscriptions: list = []
 
         self._init_state()
         self.enricher = EventEnricher(niri, self.events, self.state)
         self.rules = RuleEngine(niri, self.events, self.state)
 
         self._setup_logging_pipelines()
+
+    def dispose(self) -> None:
+        self.enricher.dispose()
+        self.rules.dispose()
+        for sub in self._subscriptions:
+            sub.dispose()
+        self._subscriptions.clear()
+        self.events.dispose()
 
     def _init_state(self) -> None:
         try:
@@ -40,21 +49,21 @@ class EventProcessor:
     # --- Logging / diagnostic pipelines ---
 
     def _setup_logging_pipelines(self) -> None:
-        self.events.pipe(
+        self._subscriptions.append(self.events.pipe(
             of_type(VeniriEvent),
         ).subscribe(
             on_next=lambda e: logger.info(f"veniri: {_fmt_veniri_event(e)}"),
             on_error=lambda e: logger.error(f"Error: {e}"),
-        )
+        ))
 
-        self.events.pipe(
+        self._subscriptions.append(self.events.pipe(
             of_type(WindowOpenedOrChanged),
             ops.buffer_with_time(timespan=timedelta(seconds=1)),
             ops.filter(lambda events: len(events) > 5),
         ).subscribe(
             on_next=lambda events: logger.warning(f"Burst detected: {len(events)} windows in 1 sec"),
             on_error=lambda e: logger.error(f"Error: {e}"),
-        )
+        ))
 
     # --- Public API ---
 

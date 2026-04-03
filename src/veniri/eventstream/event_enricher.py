@@ -38,41 +38,54 @@ class EventEnricher:
         self.niri = niri
         self.events = events
         self.state = state
+        self._subscriptions: list = []
 
         self._setup_state_pipelines()
         self._setup_enrichment_pipelines()
 
+    def dispose(self) -> None:
+        for sub in self._subscriptions:
+            sub.dispose()
+        self._subscriptions.clear()
+
     # --- State tracking pipelines ---
 
+    def _sub(self, observable, **kwargs):
+        self._subscriptions.append(observable.subscribe(**kwargs))
+
     def _setup_state_pipelines(self) -> None:
-        self.events.pipe(
-            of_type(WorkspacesChanged),
-            ops.map(lambda e: self.state.update_workspaces(e.workspaces)),
-        ).subscribe(
+        self._sub(
+            self.events.pipe(
+                of_type(WorkspacesChanged),
+                ops.map(lambda e: self.state.update_workspaces(e.workspaces)),
+            ),
             on_next=lambda ws_ids: logger.debug(f"state updated for workspaces: {ws_ids}"),
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
-        self.events.pipe(
-            of_type(WindowsChanged, WindowOpenedOrChanged, WindowClosed),
-            ops.map(self.state.update_windows),
-        ).subscribe(
+        self._sub(
+            self.events.pipe(
+                of_type(WindowsChanged, WindowOpenedOrChanged, WindowClosed),
+                ops.map(self.state.update_windows),
+            ),
             on_next=lambda window_ids: logger.debug(f"state updated for windows: {window_ids}"),
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
-        self.events.pipe(
-            of_type(WindowFocusChanged),
-            ops.map(self._on_focus_changed),
-        ).subscribe(
+        self._sub(
+            self.events.pipe(
+                of_type(WindowFocusChanged),
+                ops.map(self._on_focus_changed),
+            ),
             on_next=lambda window_id: logger.debug(f"Active window: id={window_id}"),
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
-        self.events.pipe(
-            of_type(WorkspaceActivated),
-            ops.map(self._on_workspace_activated),
-        ).subscribe(
+        self._sub(
+            self.events.pipe(
+                of_type(WorkspaceActivated),
+                ops.map(self._on_workspace_activated),
+            ),
             on_next=lambda output_name: logger.info(f"Active monitor: {output_name}"),
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
@@ -80,20 +93,22 @@ class EventEnricher:
     # --- Event enrichment pipelines ---
 
     def _setup_enrichment_pipelines(self) -> None:
-        self.events.pipe(
-            of_type(WindowOpenedOrChanged),
-            ops.map(lambda e: detect_monitor_switch(self.state, e)),
-            ops.filter(lambda e: e is not None),
-        ).subscribe(
+        self._sub(
+            self.events.pipe(
+                of_type(WindowOpenedOrChanged),
+                ops.map(lambda e: detect_monitor_switch(self.state, e)),
+                ops.filter(lambda e: e is not None),
+            ),
             on_next=self.events.on_next,
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
-        self.events.pipe(
-            of_type(WindowLayoutsChanged),
-            ops.map(lambda e: detect_fullscreen_switch(self.state, e)),
-            ops.filter(lambda e: e is not None),
-        ).subscribe(
+        self._sub(
+            self.events.pipe(
+                of_type(WindowLayoutsChanged),
+                ops.map(lambda e: detect_fullscreen_switch(self.state, e)),
+                ops.filter(lambda e: e is not None),
+            ),
             on_next=self.events.on_next,
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
@@ -101,30 +116,33 @@ class EventEnricher:
         # INVARIANT: Subscription order matters here. RxPY's Subject dispatches
         # on_next synchronously in registration order. Departures must run before
         # formations because departures update scrolling positions that formations read.
-        self.events.pipe(
-            of_type(WindowLayoutsChanged),
-            ops.map(lambda e: detect_column_departures(self.state, e)),
-            ops.filter(lambda e: e is not None),
-        ).subscribe(
+        self._sub(
+            self.events.pipe(
+                of_type(WindowLayoutsChanged),
+                ops.map(lambda e: detect_column_departures(self.state, e)),
+                ops.filter(lambda e: e is not None),
+            ),
             on_next=self.events.on_next,
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
-        self.events.pipe(
-            of_type(WindowLayoutsChanged),
-            ops.map(lambda e: detect_column_formations(self.state, e)),
-            ops.filter(lambda e: e is not None),
-        ).subscribe(
+        self._sub(
+            self.events.pipe(
+                of_type(WindowLayoutsChanged),
+                ops.map(lambda e: detect_column_formations(self.state, e)),
+                ops.filter(lambda e: e is not None),
+            ),
             on_next=self.events.on_next,
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
         # Correlate departure + fullscreen for the same window
-        self.events.pipe(
-            of_type(VnrWindowExpelledFromColumnStack, VnrWindowFullscreenOpened),
-            ops.scan(make_column_fullscreen_correlator(self.state), seed=None),
-            ops.filter(lambda e: isinstance(e, VnrWindowExpelledToFullscreen)),
-        ).subscribe(
+        self._sub(
+            self.events.pipe(
+                of_type(VnrWindowExpelledFromColumnStack, VnrWindowFullscreenOpened),
+                ops.scan(make_column_fullscreen_correlator(self.state), seed=None),
+                ops.filter(lambda e: isinstance(e, VnrWindowExpelledToFullscreen)),
+            ),
             on_next=self.events.on_next,
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
@@ -161,12 +179,16 @@ class EventEnricher:
 def detect_monitor_switch(
     state: StateTracker, event: WindowOpenedOrChanged,
 ) -> VnrWindowChangedMonitor | None:
-    """Detect if a window moved to a different output, using tracked state."""
+    """Detect if a window moved to a different output.
+
+    Derives the current output from the window's workspace rather than
+    assuming active_output_name (which only reflects the focused monitor).
+    """
     window = event.window
-    if state.active_output_name is None:
+    current_output = state.get_output_name_for_window(window)
+    if current_output is None:
         return None
 
-    current_output = state.active_output_name
     old_output = state.get_window_state(window.id).output_name
     state.update_window_output(window.id, current_output)
 
