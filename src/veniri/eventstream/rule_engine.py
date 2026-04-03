@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from reactivex import operators as ops
 
 from veniri.eventstream.functions import of_type
-from veniri.eventstream.sequence_matcher import SequenceState, make_sequence_reducer
+from veniri.eventstream.sequence_matcher import CompletedSequenceState, SequenceState, make_sequence_reducer
 from veniri.logger import logger
 from veniri.rules.filter import evaluate_filter
 
@@ -45,7 +45,7 @@ class RuleEngine:
     def register_sequence_rule(self, rule: SequenceRuleConfig) -> None:
         reducer = make_sequence_reducer(rule, self.state, self.niri)
 
-        def execute_final(seq: SequenceState) -> None:
+        def execute_final(seq: CompletedSequenceState) -> None:
             for action in rule.actions:
                 try:
                     action.execute(seq.last_event, self.niri, self.state)
@@ -55,7 +55,7 @@ class RuleEngine:
         self.events.pipe(
             ops.timestamp(),
             ops.scan(reducer, SequenceState()),
-            ops.filter(lambda s: s.completed),
+            ops.filter(lambda s: isinstance(s, CompletedSequenceState)),
         ).subscribe(
             on_next=execute_final,
             on_error=lambda e: logger.error(f"Sequence error: {e}"),

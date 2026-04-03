@@ -23,9 +23,13 @@ from veniri.veniri_events import AnyEvent
 class SequenceState:
     step_index: int = 0
     start_time: datetime | None = None
-    last_event: AnyEvent | None = None
-    completed: bool = False
     sequence_id: str = field(default_factory=lambda: str(uuid.uuid4()))
+
+
+@dataclass
+class CompletedSequenceState:
+    last_event: AnyEvent
+    sequence_id: str
 
 
 def make_sequence_reducer(
@@ -43,7 +47,9 @@ def make_sequence_reducer(
     break_types = tuple(rule.break_on) if rule.break_on else ()
     rule_label = rule.name or "<unnamed>"
 
-    def reducer(seq: SequenceState, stamped) -> SequenceState:
+    def reducer(seq: SequenceState | CompletedSequenceState, stamped) -> SequenceState | CompletedSequenceState:
+        if isinstance(seq, CompletedSequenceState):
+            seq = SequenceState()
         event = stamped.value
         now: datetime = stamped.timestamp
 
@@ -97,7 +103,7 @@ def make_sequence_reducer(
                     f"sequence completed rule={rule_label} id={seq.sequence_id} "
                     f"steps={len(rule.steps)}, elapsed={elapsed}",
                 )
-                return SequenceState(completed=True, last_event=event, sequence_id=seq.sequence_id)
+                return CompletedSequenceState(last_event=event, sequence_id=seq.sequence_id)
 
             logger.debug(
                 f"sequence step matched rule={rule_label} id={seq.sequence_id} "
@@ -127,12 +133,5 @@ def _matches_step(event: AnyEvent, step, state: StateTracker) -> bool:
 
 
 def _unchanged(seq: SequenceState) -> SequenceState:
-    """Return a state that preserves position but clears the completed flag."""
-    if not seq.completed:
-        return seq
-    return SequenceState(
-        step_index=seq.step_index,
-        start_time=seq.start_time,
-        last_event=seq.last_event,
-        sequence_id=seq.sequence_id,
-    )
+    """Return the state unchanged (never completed)."""
+    return seq

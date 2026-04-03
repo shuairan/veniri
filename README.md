@@ -113,13 +113,7 @@ or an abbreviation: **V**ersatile **E**vents & **N**ative **I**PC **R**ules **I*
 
 * Improvements
   * Automatic config reloading
-  * Logging improvements
-* Features
-  * Column state restore for leaving fullscreen
-  * Custom matchers (beyond param matching)
-  * kdl2 support (pending kdl-py support)
 * Config
-  * example default config and copy this to config-dir with init
   * loop detection/warning
   * Trivia detection (suggest niri configuration if possible)
 * CLI tool
