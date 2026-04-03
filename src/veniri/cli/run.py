@@ -70,11 +70,15 @@ async def _run_loop(config_loader: ConfigLoader, niripy: Instance) -> None:
 
 def _run(config_path: Path = _DEFAULT_CONFIG) -> None:
     """Start the veniri daemon."""
+    config_loader = ConfigLoader(config_path)
     try:
-        config_loader = ConfigLoader(config_path)  # validate at startup; errors exit with a clear message
+        config_loader.load()  # validate at startup; errors exit with a clear message
     except FileNotFoundError:
         console.print(f"[bold red]Config not found:[/] {config_path}")
         console.print("[dim]Run [bold]veniri init[/] to create a default config.[/]")
+        raise typer.Exit(1)
+    except (ValidationError, ParseError) as e:
+        console.print(f"[bold red]Invalid config:[/] {e}")
         raise typer.Exit(1)
     except Exception as e:  # noqa: BLE001
         console.print(f"[bold red]Failed to load config:[/] {e}")

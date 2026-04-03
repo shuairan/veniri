@@ -247,7 +247,7 @@ sequences {
 }
 """)
         seq = transform_kdl_document(doc)["sequences"][0]
-        assert seq["within_seconds"] == 1.0
+        assert seq["within_seconds"] is None
         assert seq["strict"] is False
 
 

@@ -14,14 +14,14 @@ from veniri.eventstream.functions import of_type
 from veniri.eventstream.rule_engine import RuleEngine
 from veniri.logger import logger
 from veniri.state_tracker import StateTracker
-from veniri.veniri_events import VeniriEvent
+from veniri.veniri_events import AnyEvent, VeniriEvent
 
 
 class EventProcessor:
     def __init__(self, niri: Instance):
         self.niri = niri
         self.state = StateTracker()
-        self.events: Subject = Subject()
+        self.events: Subject[AnyEvent] = Subject()
 
         self._init_state()
         self.enricher = EventEnricher(niri, self.events, self.state)

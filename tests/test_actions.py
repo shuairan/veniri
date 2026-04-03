@@ -106,15 +106,15 @@ class TestNiriCmdGetAttr:
 class TestSpawnSh:
     def test_runs_shell_command(self):
         action = SpawnSh(cmd="echo hello")
-        with patch("veniri.rules.actions.subprocess.run") as mock_run:
+        with patch("veniri.rules.actions.subprocess.Popen") as mock_popen:
             action.execute(VeniriEvent(), MagicMock())
-        mock_run.assert_called_once_with(["/bin/sh", "-c", "echo hello"], check=False)
+        mock_popen.assert_called_once_with(["/bin/sh", "-c", "echo hello"])
 
     def test_passes_extra_params_to_subprocess(self):
-        action = SpawnSh(cmd="echo", params={"timeout": 5})
-        with patch("veniri.rules.actions.subprocess.run") as mock_run:
+        action = SpawnSh(cmd="echo", params={"env": {"FOO": "bar"}})
+        with patch("veniri.rules.actions.subprocess.Popen") as mock_popen:
             action.execute(VeniriEvent(), MagicMock())
-        mock_run.assert_called_once_with(["/bin/sh", "-c", "echo"], check=False, timeout=5)
+        mock_popen.assert_called_once_with(["/bin/sh", "-c", "echo"], env={"FOO": "bar"})
 
     def test_supported_events_includes_niri_and_veniri(self):
         from niripy.events import NiriEvent

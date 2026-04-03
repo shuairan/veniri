@@ -98,7 +98,9 @@ class EventEnricher:
             on_error=lambda e: logger.error(f"Error: {e}"),
         )
 
-        # Order matters: departures update scrolling positions, formations read them.
+        # INVARIANT: Subscription order matters here. RxPY's Subject dispatches
+        # on_next synchronously in registration order. Departures must run before
+        # formations because departures update scrolling positions that formations read.
         self.events.pipe(
             of_type(WindowLayoutsChanged),
             ops.map(lambda e: detect_column_departures(self.state, e)),

@@ -65,7 +65,7 @@ class NiriCmd(Action):
             nested = getattr(event, field_name)
             if isinstance(nested, BaseModel) and hasattr(nested, attr):
                 return getattr(nested, attr)
-        raise AttributeError(f"'{attr}' not fount in event '{type(event).__name__}'")
+        raise AttributeError(f"'{attr}' not found in event '{type(event).__name__}'")
 
 
 def _parse_size_change(value: int | str) -> dict[str, int]:
@@ -100,13 +100,13 @@ class SetWindowSize(Action):
 
 class SpawnSh(Action):
     cmd: str
-    params: dict = {}
+    params: dict[str, Any] = {}
 
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (NiriEvent, VeniriEvent)
 
     def execute(self, event: AnyEvent, niri: Instance, state: StateTracker | None = None) -> None:
-        subprocess.run(["/bin/sh", "-c", self.cmd], check=False, **self.params)  # noqa: S603
+        subprocess.Popen(["/bin/sh", "-c", self.cmd], **self.params)  # noqa: S603
 
 
 class RestoreToColumn(Action):
