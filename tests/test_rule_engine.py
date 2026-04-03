@@ -16,6 +16,7 @@ class TestRegisterRule:
         engine.register_rule(rule)
 
         events.on_next(make_monitor_event(old_output="DP-1", new_output="DP-2"))
+        assert isinstance(action.calls[0], VnrWindowChangedMonitor)
         assert action.calls[0].new_output == "DP-2"
 
     def test_action_does_not_fire_on_wrong_event_type(self):

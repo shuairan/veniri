@@ -368,7 +368,9 @@ class TestSequenceRuleConfigFromDict:
         })
         assert len(seq.steps) == 2
         assert seq.steps[0].event_type is VnrWindowFullscreenOpened
+        assert isinstance(seq.steps[0].actions[0], SpawnSh)
         assert seq.steps[0].actions[0].cmd == "step1"
+        assert isinstance(seq.actions[0], SpawnSh)
         assert seq.actions[0].cmd == "done"
         assert seq.within_seconds == 5.0
         assert seq.strict is True

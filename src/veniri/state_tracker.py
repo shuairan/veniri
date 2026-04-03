@@ -153,8 +153,9 @@ class StateTracker:
             if wid not in self.windows:
                 continue
             old_pos = old_positions.get(wid)
-            if old_pos is not None:
-                key = (self.windows[wid].workspace_id, old_pos[0])
+            ws_id = self.windows[wid].workspace_id
+            if old_pos is not None and ws_id is not None:
+                key = (ws_id, old_pos[0])
                 if key not in old_column_members:
                     old_column_members[key] = self._find_column_members(*key)
 
@@ -174,6 +175,8 @@ class StateTracker:
                 continue
 
             ws_id = self.windows[wid].workspace_id
+            if ws_id is None:
+                continue
             former_members = old_column_members.get((ws_id, old_pos[0]), [])
             former_neighbors = [mid for mid in former_members if mid != wid]
             if not former_neighbors:
@@ -216,8 +219,9 @@ class StateTracker:
             if wid not in self.windows:
                 continue
             pos = self._window_scrolling_positions.get(wid)
-            if pos is not None:
-                checked.add((self.windows[wid].workspace_id, pos[0]))
+            ws_id = self.windows[wid].workspace_id
+            if pos is not None and ws_id is not None:
+                checked.add((ws_id, pos[0]))
 
         for ws_id, col_x in checked:
             members = self._find_column_members(ws_id, col_x)
@@ -238,10 +242,11 @@ class StateTracker:
             if pos is not None:
                 self._window_scrolling_positions[window.id] = pos
 
-        checked: set[tuple[int | None, int]] = set()
+        checked: set[tuple[int, int]] = set()
         for wid, pos in self._window_scrolling_positions.items():
-            if pos is not None and wid in self.windows:
-                checked.add((self.windows[wid].workspace_id, pos[0]))
+            ws_id = self.windows[wid].workspace_id if wid in self.windows else None
+            if pos is not None and ws_id is not None:
+                checked.add((ws_id, pos[0]))
 
         for ws_id, col_x in checked:
             members = self._find_column_members(ws_id, col_x)

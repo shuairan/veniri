@@ -5,6 +5,7 @@ from niripy.events import NiriEvent
 
 from veniri.rules.registry import ACTION_REGISTRY, DEFAULT_MATCHER, MATCHER_REGISTRY
 from veniri.rules.types import Action, Matcher
+from veniri.state_tracker import StateTracker
 from veniri.veniri_events import AnyEvent, VeniriEvent, VnrWindowChangedMonitor
 
 
@@ -17,7 +18,7 @@ class WindowAction(Action):
     def supported_events(self):
         return (VnrWindowChangedMonitor,)
 
-    def execute(self, event: AnyEvent, niri: Instance) -> None:
+    def execute(self, event: AnyEvent, niri: Instance, state: StateTracker | None = None) -> None:
         pass
 
 
@@ -26,7 +27,7 @@ class AnyEventAction(Action):
     def supported_events(self):
         return (NiriEvent, VeniriEvent)
 
-    def execute(self, event: AnyEvent, niri: Instance) -> None:
+    def execute(self, event: AnyEvent, niri: Instance, state: StateTracker | None = None) -> None:
         pass
 
 

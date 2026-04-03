@@ -16,14 +16,14 @@ from veniri.rules.filter import (
     evaluate_filter,
 )
 from veniri.state_tracker import StateTracker, WindowState
-from veniri.veniri_events import VnrWindowChangedMonitor
+from veniri.veniri_events import VeniriEvent, VnrWindowChangedMonitor
 
 
 # ---------------------------------------------------------------------------
 # Helper models  (stand-ins for real niripy events in unit tests)
 # ---------------------------------------------------------------------------
 
-class FlatEvent(BaseModel):
+class FlatEvent(VeniriEvent):
     title: str
     count: int
     output: str | None = None
@@ -34,7 +34,7 @@ class WindowModel(BaseModel):
     app_id: str
 
 
-class EventWithWindow(BaseModel):
+class EventWithWindow(VeniriEvent):
     output: str
     window: WindowModel
 

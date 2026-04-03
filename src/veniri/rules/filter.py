@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _is_string_annotation(annotation: type | None) -> bool:
+def _is_string_annotation(annotation: object) -> bool:
     """Detects str, Optional[str] and str | None correctly."""
     if annotation is str:
         return True

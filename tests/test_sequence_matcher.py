@@ -1,5 +1,13 @@
 """Tests for veniri.eventstream.sequence_matcher — strict and loose sequences."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+
+if TYPE_CHECKING:
+    from veniri.rules.types import Action
+
 from conftest import make_action, make_engine, make_monitor_event, make_window
 
 from veniri.config.rule_config import SequenceRuleConfig, SequenceStep
@@ -22,7 +30,7 @@ class TestStrictSequence:
         if step_actions is None:
             step_actions = [[], []]
         if final_actions is None:
-            final_actions = [make_action("final")]
+            final_actions: list[Action] = [make_action("final")]
 
         return SequenceRuleConfig(
             steps=[
@@ -190,7 +198,7 @@ class TestLooseSequence:
         if step_actions is None:
             step_actions = [[], []]
         if final_actions is None:
-            final_actions = [make_action("final")]
+            final_actions: list[Action] = [make_action("final")]
 
         return SequenceRuleConfig(
             steps=[
@@ -428,7 +436,7 @@ class TestStrictVsLoose:
 class TestBreakOn:
     def _restore_rule(self, *, break_on=None, final_actions=None):
         if final_actions is None:
-            final_actions = [make_action("final")]
+            final_actions: list[Action] = [make_action("final")]
         return SequenceRuleConfig(
             steps=[
                 SequenceStep(event_type=VnrWindowExpelledToFullscreen, actions=[]),
