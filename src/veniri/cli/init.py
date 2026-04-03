@@ -7,6 +7,8 @@ from rich.console import Console
 
 console = Console()
 
+_DEFAULT_CONFIG = Path.home() / ".config" / "veniri" / "config.kdl"
+
 DEFAULT_CONFIG = """\
 rules {
     on "VnrWindowChangedMonitor" {
@@ -24,7 +26,7 @@ outputs {
 def init(
     config_path: Annotated[
         Path, typer.Option("--config", "-c", help="Path to config file"),
-    ] = Path("config.kdl"),
+    ] = _DEFAULT_CONFIG,
     force: Annotated[  # noqa: FBT002
         bool, typer.Option("--force", "-f", help="Overwrite existing config"),
     ] = False,
@@ -34,5 +36,6 @@ def init(
         console.print(f"[yellow]Already exists:[/] {config_path}  (--force to overwrite)")
         raise typer.Exit(1)
 
+    config_path.parent.mkdir(parents=True, exist_ok=True)
     config_path.write_text(DEFAULT_CONFIG)
     console.print(f"[green]✓[/] Created: [cyan]{config_path}[/]")

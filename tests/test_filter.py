@@ -3,9 +3,9 @@
 from typing import Optional
 
 import pytest
-from pydantic import BaseModel
-
+from conftest import make_monitor_event, make_window_opened_event
 from niripy.events import WindowOpenedOrChanged
+from pydantic import BaseModel
 
 from veniri.rules.filter import (
     AtStartupMatcher,
@@ -17,7 +17,6 @@ from veniri.rules.filter import (
 )
 from veniri.state_tracker import StateTracker, WindowState
 from veniri.veniri_events import VnrWindowChangedMonitor
-from conftest import make_monitor_event, make_window_opened_event
 
 
 # ---------------------------------------------------------------------------

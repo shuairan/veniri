@@ -1,9 +1,9 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+from conftest import make_window
 from pydantic import BaseModel
 
-from conftest import make_window
 from veniri.config.output_config import OutputsConfig
 from veniri.rules.actions import ApplyDefaultColumnWidthAction, NiriCmd, SetWindowSize, SpawnSh, _parse_size_change
 from veniri.veniri_events import VeniriEvent, VnrWindowChangedMonitor

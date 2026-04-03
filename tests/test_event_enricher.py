@@ -15,10 +15,10 @@ from veniri.state_tracker import StateTracker
 from veniri.veniri_events import (
     VnrColumnStackFormed,
     VnrWindowChangedMonitor,
-    VnrWindowFullscreenClosed,
-    VnrWindowFullscreenOpened,
     VnrWindowExpelledFromColumnStack,
     VnrWindowExpelledToFullscreen,
+    VnrWindowFullscreenClosed,
+    VnrWindowFullscreenOpened,
 )
 
 
@@ -684,7 +684,7 @@ class TestCorrelateColumnFullscreen:
 class TestRestoreToColumn:
     def test_restores_to_bottom_position(self):
         """Window was at position 2 (bottom) in a 3-window stack — no move-up needed."""
-        from unittest.mock import MagicMock, call
+        from unittest.mock import MagicMock
 
         from veniri.rules.actions import RestoreToColumn
 

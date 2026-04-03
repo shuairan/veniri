@@ -94,6 +94,7 @@ suppress-dummy-args = true  # don't require annotations for _foo variables
     "ARG001",  # unused function argument (e.g. require-only fixtures)
     "INP001",  # implicit namespace package
     "S101",    # use of assert
+    "FBT003",  # boolean positional value in function call (fine in tests)
 ]
 
 [tool.ruff.lint.isort]

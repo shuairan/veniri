@@ -3,11 +3,9 @@
 from unittest.mock import MagicMock
 
 from niripy import Instance
-from niripy.events import NiriEvent
+from niripy.events import NiriEvent, WindowOpenedOrChanged
 from niripy.models import Window, WindowLayout
 from reactivex import Subject
-
-from niripy.events import WindowOpenedOrChanged
 
 from veniri.eventstream.rule_engine import RuleEngine
 from veniri.rules.types import Action

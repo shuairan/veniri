@@ -38,6 +38,7 @@ def _run(config_path: Path = _DEFAULT_CONFIG) -> None:
         config = ConfigLoader(config_path)
     except FileNotFoundError:
         console.print(f"[bold red]Config not found:[/] {config_path}")
+        console.print("[dim]Run [bold]veniri init[/] to create a default config.[/]")
         raise typer.Exit(1)
     except ValidationError as e:
         console.print(f"[bold red]Config error:[/]\n{_format_validation_error(e)}")

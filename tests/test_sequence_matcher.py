@@ -6,9 +6,9 @@ from veniri.config.rule_config import SequenceRuleConfig, SequenceStep
 from veniri.rules.filter import FilterDirective, FilterSet
 from veniri.veniri_events import (
     VnrWindowChangedMonitor,
+    VnrWindowExpelledToFullscreen,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
-    VnrWindowExpelledToFullscreen,
 )
 
 
