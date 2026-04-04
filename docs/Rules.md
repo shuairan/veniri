@@ -128,7 +128,7 @@ on "VnrWindowFocused" {
 
 ## Execution model
 
-- Rules are stateless — each event is evaluated independently
+- Rules are stateless: each event is evaluated independently
 - Multiple rules for the same event all fire
 - If an action fails, the error is logged; remaining actions still execute
 - For stateful, multi-event patterns, use [Sequences](Sequences.md)

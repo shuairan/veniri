@@ -10,15 +10,14 @@ and lets you bind any niri action or shell command to them.
 
 ### Synthetic Events
 
-veniri generates higher-level events from niri's raw event stream:
+veniri enriches niri's raw event stream with higher-level events, for example:
 
-| Event | Description |
-|---|---|
-| `VnrWindowChangedMonitor` | A window moved to a different output |
-| `VnrWindowFullscreenOpened` / `VnrWindowFullscreenClosed` | A window entered or left fullscreen |
-| `VnrColumnStackFormed` | Two or more windows are now stacked in a column |
-| `VnrWindowExpelledFromColumnStack` | A window left its column stack |
-| `VnrWindowExpelledToFullscreen` | A window left its column stack and immediately went fullscreen |
+- window opened for the first time (vs. title/app-id updates)
+- window moved to a different monitor
+- window entered or left fullscreen
+- windows stacked into a column, or a window expelled from a column
+
+See [Rules](docs/Rules.md#synthetic-veniri-events) for the full list.
 
 
 ## Configuration
