@@ -20,9 +20,9 @@ rules {
 
 Multiple rules for the same event are allowed — each rule subscribes independently.
 
-## Events
+# Events
 
-### niri events
+## niri events
 
 All niri built-in events are supported. Event names map directly to niri's IPC event names.
 See the [niri IPC docs](https://docs.rs/niri-ipc/latest/niri_ipc/enum.Event.html) for the full list and available fields.
@@ -39,13 +39,14 @@ Common examples:
 
 (todo: CLI command to list all events and available fields)
 
-### veniri events
+## veniri events
 
 veniri emits additional higher-level events derived from niri's event stream.
 
 | Event | Fields | Description |
 |---|---|---|
-| `VnrWindowFocused` | `window`, `output` | Window received focus (enriched from `WindowFocusChanged`) |
+| `VnrWindowOpened` | `window` | Window opened for the first time (see below) |
+| `VnrWindowFocused` | `window`, `output` | Window received focus — fires for both focus changes and newly opened windows (see below) |
 | `VnrWindowChangedMonitor` | `window`, `old-output`, `new-output` | Window moved to a different output |
 | `VnrWindowFullscreenOpened` | `window`, `output` | Window entered fullscreen |
 | `VnrWindowFullscreenClosed` | `window`, `output` | Window left fullscreen |
@@ -58,6 +59,36 @@ The `window` field is a niri [Window](https://docs.rs/niri-ipc/latest/niri_ipc/s
 > **Note:** Synthetic veniri events are derived by comparing each incoming niri event against the previous state. They are emitted *after* the niri event that triggered them, never simultaneously with it.
 
 > **Note:** Fullscreen and column events only track the **active (focused) window**. Changes triggered externally on non-focused windows (e.g. via `niri msg action fullscreen-window --id …`) are not detected.
+
+### `VnrWindowOpened`
+
+A synthetic event emitted whenever a window opens for the first time. It is the enriched equivalent of `WindowOpenedOrChanged` filtered to `new-window=true`, and supports the `new-process` matcher:
+
+```kdl
+// React only to fresh app launches (new window, new process)
+on "VnrWindowOpened" {
+    match new-process=true
+    spawn-sh "notify-send 'neue App gestartet'"
+}
+
+// React to any new window regardless of process
+on "VnrWindowOpened" {
+    spawn-sh "..."
+}
+```
+
+### `VnrWindowFocused`
+
+Emitted when the focused window changes. veniri fires this both when focus changes between existing windows (`WindowFocusChanged`) and when a **newly opened window** receives focus.
+
+niri does not emit `WindowFocusChanged` for new windows — focus info for new windows is embedded in `WindowOpenedOrChanged`. veniri normalises this so that `VnrWindowFocused` fires reliably in both cases.
+
+```kdl
+on "VnrWindowFocused" {
+    spawn-sh "notify-send 'focused: {app_id}'"
+}
+```
+
 
 ## Execution model
 

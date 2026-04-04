@@ -24,7 +24,7 @@ on "VnrWindowFullscreenOpened" {
 
 If no `match` directives are present, all events of the given type are accepted.
 
-## Inline shorthand
+### Inline shorthand
 
 Match conditions can be written directly on the `on` line as a shorthand for a single `match` directive:
 
@@ -106,7 +106,7 @@ Note: for reacting to windows opening you can usually use `VnrWindowOpened` dire
 
 ### `new-process`
 
-Available on events that carry a `window` (e.g. `WindowOpenedOrChanged`, `VnrWindowOpened`, `VnrWindowChangedMonitor`). Matches `true` when no other open window shares this window's PID — meaning this is the first window of a fresh process. Matches `false` when another window from the same process is already open.
+Available on `WindowOpenedOrChanged` and `VnrWindowOpened`. Matches `true` when no other open window shares this window's PID — meaning this is the first window of a fresh process. Matches `false` when another window from the same process is already open.
 
 Windows that report no PID (`pid=null`) never match `new-process=true`.
 
@@ -118,22 +118,5 @@ Windows that report no PID (`pid=null`) never match `new-process=true`.
 on "VnrWindowOpened" {
     match new-process=false app-id="firefox"
     niri-cmd "focus-window-previous"
-}
-```
-
-### `VnrWindowOpened`
-
-A synthetic event emitted whenever a window opens for the first time. It is the enriched equivalent of `WindowOpenedOrChanged` filtered to `new-window=true`, and supports the `new-process` matcher:
-
-```kdl
-// React only to fresh app launches (new window, new process)
-on "VnrWindowOpened" {
-    match new-process=true
-    spawn-sh "notify-send 'neue App gestartet'"
-}
-
-// React to any new window regardless of process
-on "VnrWindowOpened" {
-    spawn-sh "..."
 }
 ```
