@@ -91,6 +91,35 @@ rules {
 ```
 
 
+## Don't steal focus when a multi-window app opens a new window
+
+When an app that is already running (e.g. Firefox) opens a second window, niri focuses the new window — jumping you away from whatever you were doing. This rule jumps back:
+
+```kdl
+rules {
+    on "VnrWindowOpened" {
+        match new-process=false app-id="firefox"
+        niri-cmd "focus-window-previous"
+    }
+}
+```
+
+`new-process=false` means another window from the same process is already open. Without `app-id` the rule applies to every app.
+
+## Always screencast the focused window
+
+niri supports dynamic window screencasting — the cast target follows focus automatically:
+
+```kdl
+rules {
+    on "VnrWindowFocused" {
+        niri-cmd "set-dynamic-cast-window" id="{id}"
+    }
+}
+```
+
+Useful for streaming or recording where you always want the active window, not a fixed one.
+
 ## Disable column feature
 
 ```kdl

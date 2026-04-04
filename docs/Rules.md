@@ -77,6 +77,23 @@ on "VnrWindowOpened" {
 }
 ```
 
+### `VnrColumnStackFormed`
+
+Emitted when two or more windows are stacked into a column for the first time.
+
+- `windows` — all windows currently in the column (not just the newly added one)
+- `column-index` — x-position of the column in niri's scrolling layout coordinate system (not a 0-based array index)
+- `output` — the output the column is on
+
+`windows` is a list and cannot be used in `match`/`exclude` directly. Use `output` to restrict to a specific monitor:
+
+```kdl
+on "VnrColumnStackFormed" {
+    match output="DP-1"
+    spawn-sh "notify-send 'column formed on DP-1'"
+}
+```
+
 ### `VnrWindowFocused`
 
 Emitted when the focused window changes. veniri fires this both when focus changes between existing windows (`WindowFocusChanged`) and when a **newly opened window** receives focus.
