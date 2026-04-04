@@ -101,3 +101,22 @@ on "WindowOpenedOrChanged" {
     niri-cmd "toggle-windowed-fullscreen" id="{id}"
 }
 ```
+
+### `pid-exists`
+
+Available on events that carry a `window` (e.g. `WindowOpenedOrChanged`, `VnrWindowChangedMonitor`). Matches `true` when another already-open window shares this window's process ID — meaning the application was already running. Matches `false` when this is the first window from that process.
+
+Windows that report no PID (`pid=null`) never match `pid-exists=true`.
+
+**Example — focus back when an app opens an additional window:**
+
+```kdl
+// Firefox already open, opens a new window (same PID) → don't steal focus,
+// jump back to whatever was focused before.
+on "WindowOpenedOrChanged" {
+    match at-startup=false app-id="firefox" pid-exists=true
+    niri-cmd "focus-window-previous"
+}
+```
+
+The rule fires only for new (non-startup) Firefox windows that come from an already-running Firefox process. If this is the very first Firefox window, `pid-exists=false` — the rule is skipped and the window receives focus normally.

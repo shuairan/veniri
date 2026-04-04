@@ -91,11 +91,16 @@ suppress-dummy-args = true  # don't require annotations for _foo variables
 "tests/*" = [
     "ANN001",  # missing function argument annotation
     "ANN201",  # missing return type annotation
-    "ANN401", # any-type
+    "ANN401",  # any-type
     "ARG001",  # unused function argument (e.g. require-only fixtures)
+    "E501",    # line too long (tests use longer lines for readability)
     "INP001",  # implicit namespace package
     "S101",    # use of assert
     "FBT003",  # boolean positional value in function call (fine in tests)
+]
+"src/veniri/cli/run.py" = [
+    "FBT001",  # boolean-typed positional argument (Typer CLI pattern)
+    "FBT002",  # boolean default positional argument (Typer CLI pattern)
 ]
 
 [tool.ruff.lint.isort]

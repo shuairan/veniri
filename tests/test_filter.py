@@ -3,7 +3,7 @@
 from typing import Optional
 
 import pytest
-from conftest import make_monitor_event, make_window_opened_event
+from conftest import make_monitor_event, make_window, make_window_opened_event
 from niripy.events import WindowOpenedOrChanged
 from pydantic import BaseModel
 
@@ -12,6 +12,7 @@ from veniri.rules.filter import (
     FilterDirective,
     FilterSet,
     ParamMatcher,
+    PidExistsMatcher,
     _is_string_annotation,
     evaluate_filter,
 )
@@ -243,6 +244,67 @@ class TestAtStartupMatcher:
     def test_validate_param_rejects_event_without_window(self):
         with pytest.raises(ValueError, match="not supported"):
             self.M.validate_param("at-startup", FlatEvent)
+
+
+# ---------------------------------------------------------------------------
+# PidExistsMatcher
+# ---------------------------------------------------------------------------
+
+class TestPidExistsMatcher:
+    M = PidExistsMatcher()
+
+    def _state_with_windows(self, *windows) -> StateTracker:
+        state = StateTracker()
+        for w in windows:
+            state.windows[w.id] = w
+        return state
+
+    def test_pid_exists_in_other_window_returns_true(self):
+        """Another window with the same PID is open."""
+        event = make_window_opened_event(window_id=1)  # pid=1 (default)
+        other = make_window(window_id=2, pid=1)
+        state = self._state_with_windows(make_window(window_id=1), other)
+        assert self.M.check("pid-exists", True, event, state) is True
+
+    def test_pid_exists_returns_false_when_no_other_window_has_pid(self):
+        """Only this window uses this PID."""
+        event = make_window_opened_event(window_id=1)  # pid=1
+        other = make_window(window_id=2, pid=99)
+        state = self._state_with_windows(make_window(window_id=1), other)
+        assert self.M.check("pid-exists", True, event, state) is False
+
+    def test_pid_exists_only_own_window_in_state(self):
+        """State only has the event's own window; no other PID match."""
+        event = make_window_opened_event(window_id=1)
+        state = self._state_with_windows(make_window(window_id=1))
+        assert self.M.check("pid-exists", True, event, state) is False
+
+    def test_pid_none_returns_false(self):
+        """Windows without a PID never match."""
+        event_window = make_window(window_id=1, pid=None)
+        event = WindowOpenedOrChanged(window=event_window)
+        other = make_window(window_id=2, pid=None)
+        state = self._state_with_windows(event_window, other)
+        assert self.M.check("pid-exists", True, event, state) is False
+
+    def test_no_window_field_returns_false(self):
+        """Events without a window attribute always return False."""
+        event = FlatEvent(title="x", count=1)
+        state = StateTracker()
+        assert self.M.check("pid-exists", True, event, state) is False
+
+    def test_value_false_inverts_result(self):
+        """pid-exists=false matches when no other window shares the PID."""
+        event = make_window_opened_event(window_id=1)
+        state = self._state_with_windows(make_window(window_id=1))
+        assert self.M.check("pid-exists", False, event, state) is True
+
+    def test_validate_param_accepts_window_opened(self):
+        self.M.validate_param("pid-exists", WindowOpenedOrChanged)  # no error
+
+    def test_validate_param_rejects_event_without_window(self):
+        with pytest.raises(ValueError, match="no window"):
+            self.M.validate_param("pid-exists", FlatEvent)
 
 
 # ---------------------------------------------------------------------------

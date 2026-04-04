@@ -132,6 +132,38 @@ class AtStartupMatcher(Matcher):
 
 
 # ---------------------------------------------------------------------------
+# PidExistsMatcher
+# ---------------------------------------------------------------------------
+
+class PidExistsMatcher(Matcher):
+    """Matches whether any other open window shares this window's PID."""
+
+    def check(self, param: str, value: Any, event: AnyEvent, state: StateTracker) -> bool:
+        window = getattr(event, "window", None)
+        if window is None:
+            return False
+        if window.pid is None:
+            return False
+        pid_exists = any(
+            w.pid == window.pid and w.id != window.id
+            for w in state.windows.values()
+        )
+        return pid_exists == bool(value)
+
+    def validate_param(self, param: str, event_type: type[AnyEvent]) -> None:
+        has_window = (
+            isinstance(event_type, type)
+            and issubclass(event_type, BaseModel)
+            and "window" in event_type.model_fields
+        )
+        if not has_window:
+            raise ValueError(
+                f"Event '{event_type.__name__}' has no window field; "
+                f"'pid-exists' requires an event with a 'window' attribute.",
+            )
+
+
+# ---------------------------------------------------------------------------
 # FilterDirective, FilterSet & evaluation
 # ---------------------------------------------------------------------------
 
