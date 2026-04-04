@@ -159,15 +159,13 @@ class NewProcessMatcher(Matcher):
         return pid_exists != bool(value)
 
     def validate_param(self, param: str, event_type: type[AnyEvent]) -> None:
-        has_window = (
-            isinstance(event_type, type)
-            and issubclass(event_type, BaseModel)
-            and "window" in event_type.model_fields
-        )
-        if not has_window:
-            raise ValueError(
-                f"Event '{event_type.__name__}' has no window field; "
-                f"'new-process' requires an event with a 'window' attribute.",
+        from veniri.veniri_events import VnrWindowOpened
+        allowed = (WindowOpenedOrChanged, VnrWindowOpened)
+        if not (isinstance(event_type, type) and issubclass(event_type, allowed)):
+            names = " or ".join(e.__name__ for e in allowed)
+            raise TypeError(
+                f"'new-process' is only valid on {names}; "
+                f"got '{event_type.__name__}'",
             )
 
 

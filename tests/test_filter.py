@@ -17,7 +17,7 @@ from veniri.rules.filter import (
     evaluate_filter,
 )
 from veniri.state_tracker import StateTracker, WindowState
-from veniri.veniri_events import VeniriEvent, VnrWindowChangedMonitor
+from veniri.veniri_events import VeniriEvent, VnrWindowChangedMonitor, VnrWindowOpened
 
 
 # ---------------------------------------------------------------------------
@@ -300,12 +300,21 @@ class TestNewProcessMatcher:
         state = StateTracker()
         assert self.M.check("new-process", True, event, state) is False
 
-    def test_validate_param_accepts_window_opened(self):
+    def test_validate_param_accepts_window_opened_or_changed(self):
         self.M.validate_param("new-process", WindowOpenedOrChanged)  # no error
 
+    def test_validate_param_accepts_vnr_window_opened(self):
+        self.M.validate_param("new-process", VnrWindowOpened)  # no error
+
     def test_validate_param_rejects_event_without_window(self):
-        with pytest.raises(ValueError, match="no window"):
+        with pytest.raises(TypeError, match="only valid on"):
             self.M.validate_param("new-process", FlatEvent)
+
+    def test_validate_param_rejects_window_event_not_on_allowlist(self):
+        """Events with a window field that are not on the allowlist are also rejected."""
+        from veniri.veniri_events import VnrWindowFocused
+        with pytest.raises(TypeError, match="only valid on"):
+            self.M.validate_param("new-process", VnrWindowFocused)
 
 
 # ---------------------------------------------------------------------------

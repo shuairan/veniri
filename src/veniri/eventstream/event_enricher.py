@@ -109,6 +109,16 @@ class EventEnricher:
         self._sub(
             self.events.pipe(
                 of_type(WindowOpenedOrChanged),
+                ops.map(lambda e: detect_window_focused(self.state, e)),
+                ops.filter(lambda e: e is not None),
+            ),
+            on_next=self.events.on_next,
+            on_error=lambda e: logger.error(f"Error: {e}"),
+        )
+
+        self._sub(
+            self.events.pipe(
+                of_type(WindowOpenedOrChanged),
                 ops.map(lambda e: detect_monitor_switch(self.state, e)),
                 ops.filter(lambda e: e is not None),
             ),
@@ -199,6 +209,26 @@ def detect_window_opened(
     except KeyError:
         pass
     return None
+
+
+def detect_window_focused(
+    state: StateTracker, event: WindowOpenedOrChanged,
+) -> VnrWindowFocused | None:
+    """Emit VnrWindowFocused when a new window opens already focused.
+
+    niri does not fire WindowFocusChanged for newly opened windows;
+    the focus info is embedded in the WindowOpenedOrChanged event instead.
+    """
+    window = event.window
+    if not window.is_focused:
+        return None
+    try:
+        if not state.get_window_state(window.id).is_new:
+            return None
+    except KeyError:
+        return None
+    output = state.get_window_state(window.id).output_name or ""
+    return VnrWindowFocused(window=window, output=output)
 
 
 def detect_monitor_switch(

@@ -10,8 +10,10 @@ from veniri.eventstream.event_enricher import (
     detect_column_formations,
     detect_fullscreen_switch,
     detect_monitor_switch,
+    detect_window_opened,
     make_column_fullscreen_correlator,
 )
+from veniri.rules.filter import NewProcessMatcher
 from veniri.state_tracker import StateTracker
 from veniri.veniri_events import (
     VnrColumnStackFormed,
@@ -60,6 +62,55 @@ def _layout_changed_empty():
     event = MagicMock()
     event.changes = []
     return event
+
+
+# ===========================================================================
+# Timing: state is populated before VnrWindowOpened fires
+# ===========================================================================
+
+class TestNewProcessTimingOnVnrWindowOpened:
+    """Verify that new-process can be evaluated on VnrWindowOpened.
+
+    The pipeline ordering guarantee: state.update_windows() runs (state pipeline,
+    subscribed first) before detect_window_opened() runs (enrichment pipeline,
+    subscribed second). By the time VnrWindowOpened is emitted, the window is
+    already in state.windows.
+    """
+
+    M = NewProcessMatcher()
+
+    def _make_event(self, window_id: int = 1, pid: int = 1):
+        from conftest import make_window_opened_event
+        return make_window_opened_event(window_id=window_id)
+
+    def test_new_process_true_on_vnr_window_opened_when_no_other_pid(self):
+        """Single window → new-process=true should match on VnrWindowOpened."""
+        state = StateTracker()
+        woc = self._make_event(window_id=1)
+
+        # Simulate state pipeline running first
+        state.update_windows(woc)
+
+        # Simulate enrichment pipeline producing VnrWindowOpened
+        vnr_event = detect_window_opened(state, woc)
+        assert vnr_event is not None
+
+        assert self.M.check("new-process", True, vnr_event, state) is True
+
+    def test_new_process_false_on_vnr_window_opened_when_pid_reused(self):
+        """Another window with same PID → new-process=false should match on VnrWindowOpened."""
+        state = StateTracker()
+        other = make_window(window_id=2, pid=1)
+        state.windows[other.id] = other
+
+        woc = self._make_event(window_id=1)
+        state.update_windows(woc)
+
+        vnr_event = detect_window_opened(state, woc)
+        assert vnr_event is not None
+
+        assert self.M.check("new-process", False, vnr_event, state) is True
+        assert self.M.check("new-process", True, vnr_event, state) is False
 
 
 # ===========================================================================
