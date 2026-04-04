@@ -1,3 +1,4 @@
+from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import Enum, auto
 
@@ -39,6 +40,7 @@ class StateTracker:
         self._window_states: dict[int, WindowState] = {}
         self.windows: dict[int, Window] = {}
         self._window_scrolling_positions: dict[int, tuple[int, int] | None] = {}
+        self._column_index: dict[tuple[int, int], set[int]] = defaultdict(set)
 
     # --- High-level tracking (called from EventProcessor) ---
 
@@ -91,8 +93,28 @@ class StateTracker:
 
     def remove_window(self, window_id: int) -> None:
         self._window_states.pop(window_id, None)
-        self._window_scrolling_positions.pop(window_id, None)
+        self.set_scrolling_position(window_id, None)
         self.windows.pop(window_id, None)
+
+    def set_scrolling_position(self, wid: int, new_pos: tuple[int, int] | None) -> None:
+        """Update a window's scrolling position and maintain the column index."""
+        old_pos = self._window_scrolling_positions.get(wid)
+        if old_pos is not None and wid in self.windows:
+            ws_id = self.windows[wid].workspace_id
+            if ws_id is not None:
+                key = (ws_id, old_pos[0])
+                self._column_index[key].discard(wid)
+                if not self._column_index[key]:
+                    del self._column_index[key]
+
+        if new_pos is not None:
+            self._window_scrolling_positions[wid] = new_pos
+            if wid in self.windows:
+                ws_id = self.windows[wid].workspace_id
+                if ws_id is not None:
+                    self._column_index[(ws_id, new_pos[0])].add(wid)
+        else:
+            self._window_scrolling_positions.pop(wid, None)
 
     # --- Windows update ---
 
@@ -137,7 +159,6 @@ class StateTracker:
 
     # --- Column tracking ---
 
-    # TODO: refactor this monster
     def process_position_changes(self, changes: list[tuple[int, WindowLayout]]) -> list[ColumnChange]:
         """Update scrolling positions and detect column membership changes.
 
@@ -146,9 +167,18 @@ class StateTracker:
         """
         changed_wids = {wid for wid, _ in changes}
         old_positions = {wid: self._window_scrolling_positions.get(wid) for wid in changed_wids}
+        old_column_members = self._snapshot_columns(changed_wids, old_positions)
 
-        # Snapshot old column compositions before updating
-        old_column_members: dict[tuple[int, int], list[int]] = {}
+        for wid, layout in changes:
+            self.set_scrolling_position(wid, layout.pos_in_scrolling_layout)
+
+        return self._detect_column_changes(changed_wids, old_positions, old_column_members)
+
+    def _snapshot_columns(
+        self, changed_wids: set[int], old_positions: dict[int, tuple[int, int] | None],
+    ) -> dict[tuple[int, int], list[int]]:
+        """Snapshot column compositions before positions are updated."""
+        columns: dict[tuple[int, int], list[int]] = {}
         for wid in changed_wids:
             if wid not in self.windows:
                 continue
@@ -156,14 +186,17 @@ class StateTracker:
             ws_id = self.windows[wid].workspace_id
             if old_pos is not None and ws_id is not None:
                 key = (ws_id, old_pos[0])
-                if key not in old_column_members:
-                    old_column_members[key] = self._find_column_members(*key)
+                if key not in columns:
+                    columns[key] = self._find_column_members(*key)
+        return columns
 
-        # Apply position update
-        for wid, layout in changes:
-            self._window_scrolling_positions[wid] = layout.pos_in_scrolling_layout
-
-        # Detect column changes for stacked windows
+    def _detect_column_changes(
+        self,
+        changed_wids: set[int],
+        old_positions: dict[int, tuple[int, int] | None],
+        old_column_members: dict[tuple[int, int], list[int]],
+    ) -> list[ColumnChange]:
+        """Classify each stacked window that changed columns as departed or stack-moved."""
         results: list[ColumnChange] = []
         for wid in changed_wids:
             if wid not in self.windows or not self.get_window_state(wid).is_in_column_stack:
@@ -182,27 +215,30 @@ class StateTracker:
             if not former_neighbors:
                 continue
 
-            # Check if stack moved together
             if new_pos is not None:
                 new_column = set(self._find_column_members(ws_id, new_pos[0]))
                 if any(mid in new_column for mid in former_neighbors):
                     results.append(ColumnChange(ColumnChangeKind.STACK_MOVED, wid))
                     continue
 
-            # Genuine departure
-            ws = self.get_window_state(wid)
-            ws.previous_column_members = former_neighbors
-            ws.previous_column_position = former_members.index(wid)
-            ws.is_in_column_stack = False
+            self._record_departure(wid, former_members, former_neighbors, ws_id, old_pos[0])
             results.append(ColumnChange(ColumnChangeKind.DEPARTED, wid, former_neighbors))
 
-            # Dissolve old column if it dropped below 2
-            remaining = self._find_column_members(ws_id, old_pos[0])
-            if len(remaining) < 2:
-                for mid in remaining:
-                    self.get_window_state(mid).is_in_column_stack = False
-
         return results
+
+    def _record_departure(
+        self, wid: int, former_members: list[int], former_neighbors: list[int], ws_id: int, old_col_x: int,
+    ) -> None:
+        """Update state for a window that left its column stack."""
+        ws = self.get_window_state(wid)
+        ws.previous_column_members = former_neighbors
+        ws.previous_column_position = former_members.index(wid)
+        ws.is_in_column_stack = False
+
+        remaining = self._find_column_members(ws_id, old_col_x)
+        if len(remaining) < 2:
+            for mid in remaining:
+                self.get_window_state(mid).is_in_column_stack = False
 
     def mark_column_stack(self, column_members: list[int]) -> None:
         """Mark all windows in a column as being in a stack."""
@@ -240,7 +276,7 @@ class StateTracker:
         for window in windows:
             pos = window.layout.pos_in_scrolling_layout
             if pos is not None:
-                self._window_scrolling_positions[window.id] = pos
+                self.set_scrolling_position(window.id, pos)
 
         checked: set[tuple[int, int]] = set()
         for wid, pos in self._window_scrolling_positions.items():
@@ -256,13 +292,10 @@ class StateTracker:
 
     def _find_column_members(self, workspace_id: int, col_x: int) -> list[int]:
         """Return window IDs in a specific column, sorted by row (col_y)."""
-        members: list[tuple[int, int]] = []
-        for wid, pos in self._window_scrolling_positions.items():
-            if (
-                pos is not None
-                and wid in self.windows
-                and self.windows[wid].workspace_id == workspace_id
-                and pos[0] == col_x
-            ):
+        wids = self._column_index.get((workspace_id, col_x), set())
+        members = []
+        for wid in wids:
+            pos = self._window_scrolling_positions.get(wid)
+            if pos is not None:
                 members.append((pos[1], wid))
         return [wid for _, wid in sorted(members)]

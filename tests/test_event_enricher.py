@@ -317,7 +317,7 @@ class TestDetectColumnFormations:
         state = StateTracker()
         state.init_window(make_window(window_id=1))
         state.init_window(make_window(window_id=2))
-        state._window_scrolling_positions[1] = (3, 1)
+        state.set_scrolling_position(1, (3, 1))
 
         event = _layout_with_positions([(2, (3, 2))])
         _, formation = _process_layout_event(state, event)
@@ -345,8 +345,8 @@ class TestDetectColumnFormations:
         state = StateTracker()
         state.init_window(make_window(window_id=1))
         state.init_window(make_window(window_id=2))
-        state._window_scrolling_positions[1] = (3, 1)
-        state._window_scrolling_positions[2] = (3, 2)
+        state.set_scrolling_position(1, (3, 1))
+        state.set_scrolling_position(2, (3, 2))
         state.get_window_state(1).is_in_column_stack = True
         state.get_window_state(2).is_in_column_stack = True
 
@@ -361,9 +361,9 @@ class TestDetectColumnFormations:
         state.init_window(make_window(window_id=24))
         state.init_window(make_window(window_id=20))
         state.init_window(make_window(window_id=39))
-        state._window_scrolling_positions[24] = (5, 1)
-        state._window_scrolling_positions[20] = (5, 2)
-        state._window_scrolling_positions[39] = (6, 1)
+        state.set_scrolling_position(24, (5, 1))
+        state.set_scrolling_position(20, (5, 2))
+        state.set_scrolling_position(39, (6, 1))
         state.get_window_state(24).is_in_column_stack = True
         state.get_window_state(20).is_in_column_stack = True
 
@@ -384,10 +384,10 @@ class TestDetectColumnFormations:
         state.init_window(make_window(window_id=20))
         state.init_window(make_window(window_id=37))
         state.init_window(make_window(window_id=38))
-        state._window_scrolling_positions[24] = (5, 1)
-        state._window_scrolling_positions[20] = (5, 2)
-        state._window_scrolling_positions[37] = (6, 1)
-        state._window_scrolling_positions[38] = (7, 1)
+        state.set_scrolling_position(24, (5, 1))
+        state.set_scrolling_position(20, (5, 2))
+        state.set_scrolling_position(37, (6, 1))
+        state.set_scrolling_position(38, (7, 1))
         state.get_window_state(24).is_in_column_stack = True
         state.get_window_state(20).is_in_column_stack = True
 
@@ -407,7 +407,7 @@ class TestDetectColumnFormations:
         state = StateTracker()
         state.init_window(make_window(window_id=1))
         state.init_window(make_window(window_id=2))
-        state._window_scrolling_positions[1] = (2, 1)
+        state.set_scrolling_position(1, (2, 1))
 
         event = _layout_with_positions([(2, (3, 1))])
         _, formation = _process_layout_event(state, event)
@@ -418,7 +418,7 @@ class TestDetectColumnFormations:
         state = StateTracker()
         state.init_window(make_window(window_id=1, workspace_id=2))
         state.init_window(make_window(window_id=2, workspace_id=3))
-        state._window_scrolling_positions[1] = (5, 1)
+        state.set_scrolling_position(1, (5, 1))
 
         event = _layout_with_positions([(2, (5, 1))])
         _, formation = _process_layout_event(state, event)
@@ -430,8 +430,8 @@ class TestDetectColumnFormations:
         state.init_window(make_window(window_id=10, workspace_id=3))
         state.init_window(make_window(window_id=33, workspace_id=2))
         state.init_window(make_window(window_id=34, workspace_id=2))
-        state._window_scrolling_positions[10] = (5, 1)
-        state._window_scrolling_positions[33] = (5, 1)
+        state.set_scrolling_position(10, (5, 1))
+        state.set_scrolling_position(33, (5, 1))
 
         event = _layout_with_positions([(34, (5, 2))])
         _, formation = _process_layout_event(state, event)
@@ -445,7 +445,7 @@ class TestDetectColumnFormations:
         state = StateTracker()
         state.init_window(make_window(window_id=1))
         state.init_window(make_window(window_id=2))
-        state._window_scrolling_positions[2] = (3, 1)
+        state.set_scrolling_position(2, (3, 1))
 
         event = _layout_with_positions([(1, (3, 2))])
         _, formation = _process_layout_event(state, event)
@@ -491,8 +491,8 @@ class TestDetectColumnDepartures:
         state = StateTracker()
         state.init_window(make_window(window_id=1))
         state.init_window(make_window(window_id=2))
-        state._window_scrolling_positions[1] = (3, 1)
-        state._window_scrolling_positions[2] = (3, 2)
+        state.set_scrolling_position(1, (3, 1))
+        state.set_scrolling_position(2, (3, 2))
         state.get_window_state(1).is_in_column_stack = True
         state.get_window_state(2).is_in_column_stack = True
 
@@ -502,7 +502,7 @@ class TestDetectColumnDepartures:
         assert departure is not None
         assert departure.window.id == 1
         assert [w.id for w in departure.former_neighbors] == [2]
-        assert state._window_scrolling_positions[1] is None
+        assert 1 not in state._window_scrolling_positions
         assert state.get_window_state(1).is_in_column_stack is False
         assert state.get_window_state(1).previous_column_members == [2]
         # Window 2 is now alone — should be unmarked
@@ -513,8 +513,8 @@ class TestDetectColumnDepartures:
         state = StateTracker()
         state.init_window(make_window(window_id=1))
         state.init_window(make_window(window_id=2))
-        state._window_scrolling_positions[1] = (3, 1)
-        state._window_scrolling_positions[2] = (3, 2)
+        state.set_scrolling_position(1, (3, 1))
+        state.set_scrolling_position(2, (3, 2))
         state.get_window_state(1).is_in_column_stack = True
         state.get_window_state(2).is_in_column_stack = True
 
@@ -530,7 +530,7 @@ class TestDetectColumnDepartures:
         """A window not in a column stack should not emit departure when moving."""
         state = StateTracker()
         state.init_window(make_window(window_id=1))
-        state._window_scrolling_positions[1] = (3, 1)
+        state.set_scrolling_position(1, (3, 1))
 
         event = _layout_with_positions([(1, (4, 1))])
         assert detect_column_departures(state, event) is None
@@ -540,8 +540,8 @@ class TestDetectColumnDepartures:
         state = StateTracker()
         state.init_window(make_window(window_id=1))
         state.init_window(make_window(window_id=2))
-        state._window_scrolling_positions[1] = (5, 1)
-        state._window_scrolling_positions[2] = (5, 2)
+        state.set_scrolling_position(1, (5, 1))
+        state.set_scrolling_position(2, (5, 2))
         state.get_window_state(1).is_in_column_stack = True
         state.get_window_state(2).is_in_column_stack = True
 
@@ -554,9 +554,9 @@ class TestDetectColumnDepartures:
         state.init_window(make_window(window_id=1))
         state.init_window(make_window(window_id=2))
         state.init_window(make_window(window_id=3))
-        state._window_scrolling_positions[1] = (5, 1)
-        state._window_scrolling_positions[2] = (5, 2)
-        state._window_scrolling_positions[3] = (5, 3)
+        state.set_scrolling_position(1, (5, 1))
+        state.set_scrolling_position(2, (5, 2))
+        state.set_scrolling_position(3, (5, 3))
         state.get_window_state(1).is_in_column_stack = True
         state.get_window_state(2).is_in_column_stack = True
         state.get_window_state(3).is_in_column_stack = True
@@ -577,8 +577,8 @@ class TestDetectColumnDepartures:
         state = StateTracker()
         state.init_window(make_window(window_id=1))
         state.init_window(make_window(window_id=2))
-        state._window_scrolling_positions[1] = (3, 1)
-        state._window_scrolling_positions[2] = (3, 2)
+        state.set_scrolling_position(1, (3, 1))
+        state.set_scrolling_position(2, (3, 2))
         state.get_window_state(1).is_in_column_stack = True
         state.get_window_state(2).is_in_column_stack = True
 
@@ -593,9 +593,9 @@ class TestDetectColumnDepartures:
         state.init_window(make_window(window_id=1))
         state.init_window(make_window(window_id=2))
         state.init_window(make_window(window_id=3))
-        state._window_scrolling_positions[1] = (5, 1)
-        state._window_scrolling_positions[2] = (5, 2)
-        state._window_scrolling_positions[3] = (5, 3)
+        state.set_scrolling_position(1, (5, 1))
+        state.set_scrolling_position(2, (5, 2))
+        state.set_scrolling_position(3, (5, 3))
         state.get_window_state(1).is_in_column_stack = True
         state.get_window_state(2).is_in_column_stack = True
         state.get_window_state(3).is_in_column_stack = True

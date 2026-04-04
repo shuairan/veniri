@@ -100,6 +100,25 @@ class TestNiriCmdGetAttr:
 
 
 # ---------------------------------------------------------------------------
+# NiriCmd.execute
+# ---------------------------------------------------------------------------
+
+class TestNiriCmdExecute:
+    def test_calls_niri_action_with_resolved_params(self):
+        event = VnrWindowChangedMonitor(window=make_window(window_id=42), old_output="A", new_output="B")
+        action = NiriCmd(cmd="focus-window", params={"id": "{id}"})
+        niri = MagicMock()
+        action.execute(event, niri)
+        niri.action.assert_called_once_with("focus-window", id=42)
+
+    def test_calls_niri_action_without_params(self):
+        action = NiriCmd(cmd="focus-workspace-down")
+        niri = MagicMock()
+        action.execute(VeniriEvent(), niri)
+        niri.action.assert_called_once_with("focus-workspace-down")
+
+
+# ---------------------------------------------------------------------------
 # SpawnSh
 # ---------------------------------------------------------------------------
 
