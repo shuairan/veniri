@@ -101,7 +101,7 @@ def _run(config_path: Path = _DEFAULT_CONFIG, debug: bool = False) -> None:
 
 _CONFIG_OPTION = typer.Option("--config", "-c", help="Path to config file")
 
-app = typer.Typer(name="veniri", help="niri automation daemon")
+app = typer.Typer(name="veniri", help="niri automation daemon", context_settings={"help_option_names": ["-h", "--help"]})
 
 
 _DEBUG_OPTION = typer.Option("--debug", help="Enable debug logging")
