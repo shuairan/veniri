@@ -110,10 +110,14 @@ class ParamMatcher(Matcher):
 
 
 # ---------------------------------------------------------------------------
-# AtStartupMatcher
+# NewWindowMatcher
 # ---------------------------------------------------------------------------
-class AtStartupMatcher(Matcher):
-    """Matches whether a WindowOpenedOrChanged event represents a newly opened window."""
+class NewWindowMatcher(Matcher):
+    """Matches whether a WindowOpenedOrChanged event is for a newly opened window.
+
+    new-window=true  → window is being seen for the first time (just opened)
+    new-window=false → window was already tracked (title/state update)
+    """
 
     def check(self, param: str, value: Any, event: AnyEvent, state: StateTracker) -> bool:
         window = getattr(event, "window", None)
@@ -125,18 +129,22 @@ class AtStartupMatcher(Matcher):
     def validate_param(self, param: str, event_type: type[AnyEvent]) -> None:
         if event_type != WindowOpenedOrChanged:
             msg = (
-                f"Event '{event_type.__name__}' is not supported for at-startup matching.\n"
+                f"Event '{event_type.__name__}' is not supported for new-window matching.\n"
                 f"  supported event: WindowOpenedOrChanged"
             )
             raise ValueError(msg)
 
 
 # ---------------------------------------------------------------------------
-# PidExistsMatcher
+# NewProcessMatcher
 # ---------------------------------------------------------------------------
 
-class PidExistsMatcher(Matcher):
-    """Matches whether any other open window shares this window's PID."""
+class NewProcessMatcher(Matcher):
+    """Matches whether this window's process is new (no other open window shares its PID).
+
+    new-process=true  → no other window shares this PID (fresh process)
+    new-process=false → another window with the same PID already exists
+    """
 
     def check(self, param: str, value: Any, event: AnyEvent, state: StateTracker) -> bool:
         window = getattr(event, "window", None)
@@ -148,7 +156,7 @@ class PidExistsMatcher(Matcher):
             w.pid == window.pid and w.id != window.id
             for w in state.windows.values()
         )
-        return pid_exists == bool(value)
+        return pid_exists != bool(value)
 
     def validate_param(self, param: str, event_type: type[AnyEvent]) -> None:
         has_window = (
@@ -159,7 +167,7 @@ class PidExistsMatcher(Matcher):
         if not has_window:
             raise ValueError(
                 f"Event '{event_type.__name__}' has no window field; "
-                f"'pid-exists' requires an event with a 'window' attribute.",
+                f"'new-process' requires an event with a 'window' attribute.",
             )
 
 

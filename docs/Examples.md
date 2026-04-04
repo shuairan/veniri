@@ -84,7 +84,7 @@ https://github.com/niri-wm/niri/pull/3687
 ```kdl
 rules {
     on "WindowOpenedOrChanged" {
-        match at-startup=true app-id="FFPWA-01KHB1whatever9QGDZT"
+        match new-window=false app-id="FFPWA-01KHB1whatever9QGDZT"
         niri-cmd "toggle-windowed-fullscreen" id="{id}"
     }
 }

@@ -29,6 +29,7 @@ from veniri.veniri_events import (
     VnrWindowFocused,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
+    VnrWindowOpened,
 )
 
 
@@ -95,6 +96,16 @@ class EventEnricher:
     # --- Event enrichment pipelines ---
 
     def _setup_enrichment_pipelines(self) -> None:
+        self._sub(
+            self.events.pipe(
+                of_type(WindowOpenedOrChanged),
+                ops.map(lambda e: detect_window_opened(self.state, e)),
+                ops.filter(lambda e: e is not None),
+            ),
+            on_next=self.events.on_next,
+            on_error=lambda e: logger.error(f"Error: {e}"),
+        )
+
         self._sub(
             self.events.pipe(
                 of_type(WindowOpenedOrChanged),
@@ -176,6 +187,18 @@ class EventEnricher:
 # ---------------------------------------------------------------------------
 # Pure detection functions (no IPC, no side effects beyond state updates)
 # ---------------------------------------------------------------------------
+
+
+def detect_window_opened(
+    state: StateTracker, event: WindowOpenedOrChanged,
+) -> VnrWindowOpened | None:
+    """Emit VnrWindowOpened when a window is seen for the first time (new-window=true)."""
+    try:
+        if state.get_window_state(event.window.id).is_new:
+            return VnrWindowOpened(window=event.window)
+    except KeyError:
+        pass
+    return None
 
 
 def detect_monitor_switch(

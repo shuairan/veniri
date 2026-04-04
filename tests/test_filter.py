@@ -8,11 +8,11 @@ from niripy.events import WindowOpenedOrChanged
 from pydantic import BaseModel
 
 from veniri.rules.filter import (
-    AtStartupMatcher,
     FilterDirective,
     FilterSet,
+    NewProcessMatcher,
+    NewWindowMatcher,
     ParamMatcher,
-    PidExistsMatcher,
     _is_string_annotation,
     evaluate_filter,
 )
@@ -197,11 +197,11 @@ class TestEvaluateFilter:
 
 
 # ---------------------------------------------------------------------------
-# AtStartupMatcher
+# NewWindowMatcher
 # ---------------------------------------------------------------------------
 
-class TestAtStartupMatcher:
-    M = AtStartupMatcher()
+class TestNewWindowMatcher:
+    M = NewWindowMatcher()
 
     def _state_with_new_window(self, window_id: int = 1) -> StateTracker:
         state = StateTracker()
@@ -216,42 +216,42 @@ class TestAtStartupMatcher:
     def test_new_window_matches_true(self):
         event = make_window_opened_event(window_id=1)
         state = self._state_with_new_window(window_id=1)
-        assert self.M.check("at-startup", True, event, state) is True
+        assert self.M.check("new-window", True, event, state) is True
 
     def test_new_window_does_not_match_false(self):
         event = make_window_opened_event(window_id=1)
         state = self._state_with_new_window(window_id=1)
-        assert self.M.check("at-startup", False, event, state) is False
+        assert self.M.check("new-window", False, event, state) is False
 
     def test_existing_window_matches_false(self):
         event = make_window_opened_event(window_id=1)
         state = self._state_with_existing_window(window_id=1)
-        assert self.M.check("at-startup", False, event, state) is True
+        assert self.M.check("new-window", False, event, state) is True
 
     def test_existing_window_does_not_match_true(self):
         event = make_window_opened_event(window_id=1)
         state = self._state_with_existing_window(window_id=1)
-        assert self.M.check("at-startup", True, event, state) is False
+        assert self.M.check("new-window", True, event, state) is False
 
     def test_no_window_field_returns_false(self):
         event = FlatEvent(title="x", count=1)
         state = self._state_with_new_window()
-        assert self.M.check("at-startup", True, event, state) is False
+        assert self.M.check("new-window", True, event, state) is False
 
-    def test_validate_param_accepts_event_with_window(self):
-        self.M.validate_param("at-startup", WindowOpenedOrChanged)  # no error
+    def test_validate_param_accepts_window_opened(self):
+        self.M.validate_param("new-window", WindowOpenedOrChanged)  # no error
 
     def test_validate_param_rejects_event_without_window(self):
         with pytest.raises(ValueError, match="not supported"):
-            self.M.validate_param("at-startup", FlatEvent)
+            self.M.validate_param("new-window", FlatEvent)
 
 
 # ---------------------------------------------------------------------------
-# PidExistsMatcher
+# NewProcessMatcher
 # ---------------------------------------------------------------------------
 
-class TestPidExistsMatcher:
-    M = PidExistsMatcher()
+class TestNewProcessMatcher:
+    M = NewProcessMatcher()
 
     def _state_with_windows(self, *windows) -> StateTracker:
         state = StateTracker()
@@ -259,25 +259,32 @@ class TestPidExistsMatcher:
             state.windows[w.id] = w
         return state
 
-    def test_pid_exists_in_other_window_returns_true(self):
-        """Another window with the same PID is open."""
-        event = make_window_opened_event(window_id=1)  # pid=1 (default)
-        other = make_window(window_id=2, pid=1)
-        state = self._state_with_windows(make_window(window_id=1), other)
-        assert self.M.check("pid-exists", True, event, state) is True
-
-    def test_pid_exists_returns_false_when_no_other_window_has_pid(self):
-        """Only this window uses this PID."""
-        event = make_window_opened_event(window_id=1)  # pid=1
+    def test_new_process_true_when_no_other_window_shares_pid(self):
+        """Only this window uses this PID — it's a fresh process."""
+        event = make_window_opened_event(window_id=1)
         other = make_window(window_id=2, pid=99)
         state = self._state_with_windows(make_window(window_id=1), other)
-        assert self.M.check("pid-exists", True, event, state) is False
+        assert self.M.check("new-process", True, event, state) is True
 
-    def test_pid_exists_only_own_window_in_state(self):
-        """State only has the event's own window; no other PID match."""
+    def test_new_process_true_when_only_own_window_in_state(self):
+        """State only has this window — fresh process."""
         event = make_window_opened_event(window_id=1)
         state = self._state_with_windows(make_window(window_id=1))
-        assert self.M.check("pid-exists", True, event, state) is False
+        assert self.M.check("new-process", True, event, state) is True
+
+    def test_new_process_false_when_another_window_shares_pid(self):
+        """Another window with the same PID exists — process was already running."""
+        event = make_window_opened_event(window_id=1)
+        other = make_window(window_id=2, pid=1)
+        state = self._state_with_windows(make_window(window_id=1), other)
+        assert self.M.check("new-process", False, event, state) is True
+
+    def test_new_process_true_returns_false_when_process_running(self):
+        """new-process=true does not match when another window shares the PID."""
+        event = make_window_opened_event(window_id=1)
+        other = make_window(window_id=2, pid=1)
+        state = self._state_with_windows(make_window(window_id=1), other)
+        assert self.M.check("new-process", True, event, state) is False
 
     def test_pid_none_returns_false(self):
         """Windows without a PID never match."""
@@ -285,26 +292,20 @@ class TestPidExistsMatcher:
         event = WindowOpenedOrChanged(window=event_window)
         other = make_window(window_id=2, pid=None)
         state = self._state_with_windows(event_window, other)
-        assert self.M.check("pid-exists", True, event, state) is False
+        assert self.M.check("new-process", True, event, state) is False
 
     def test_no_window_field_returns_false(self):
         """Events without a window attribute always return False."""
         event = FlatEvent(title="x", count=1)
         state = StateTracker()
-        assert self.M.check("pid-exists", True, event, state) is False
-
-    def test_value_false_inverts_result(self):
-        """pid-exists=false matches when no other window shares the PID."""
-        event = make_window_opened_event(window_id=1)
-        state = self._state_with_windows(make_window(window_id=1))
-        assert self.M.check("pid-exists", False, event, state) is True
+        assert self.M.check("new-process", True, event, state) is False
 
     def test_validate_param_accepts_window_opened(self):
-        self.M.validate_param("pid-exists", WindowOpenedOrChanged)  # no error
+        self.M.validate_param("new-process", WindowOpenedOrChanged)  # no error
 
     def test_validate_param_rejects_event_without_window(self):
         with pytest.raises(ValueError, match="no window"):
-            self.M.validate_param("pid-exists", FlatEvent)
+            self.M.validate_param("new-process", FlatEvent)
 
 
 # ---------------------------------------------------------------------------

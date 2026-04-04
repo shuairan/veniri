@@ -91,32 +91,49 @@ Hyphens and underscores are interchangeable (`app-id` and `app_id` both work). I
 
 ## Special params
 
-### `at-startup`
+### `new-window`
 
-Only available on `WindowOpenedOrChanged`. Matches `true` for windows that were already open when veniri started, `false` for windows opened afterwards:
+Only available on `WindowOpenedOrChanged`. Matches `true` when the window is being seen for the first time (just opened), `false` when it's a known window receiving an update (title change etc.):
 
 ```kdl
 on "WindowOpenedOrChanged" {
-    match at-startup=true app-id="myapp"
+    match new-window=false app-id="myapp"
     niri-cmd "toggle-windowed-fullscreen" id="{id}"
 }
 ```
 
-### `pid-exists`
+Note: for reacting to windows opening you can usually use `VnrWindowOpened` directly instead of `WindowOpenedOrChanged` with `new-window=true`.
 
-Available on events that carry a `window` (e.g. `WindowOpenedOrChanged`, `VnrWindowChangedMonitor`). Matches `true` when another already-open window shares this window's process ID — meaning the application was already running. Matches `false` when this is the first window from that process.
+### `new-process`
 
-Windows that report no PID (`pid=null`) never match `pid-exists=true`.
+Available on events that carry a `window` (e.g. `WindowOpenedOrChanged`, `VnrWindowOpened`, `VnrWindowChangedMonitor`). Matches `true` when no other open window shares this window's PID — meaning this is the first window of a fresh process. Matches `false` when another window from the same process is already open.
+
+Windows that report no PID (`pid=null`) never match `new-process=true`.
 
 **Example — focus back when an app opens an additional window:**
 
 ```kdl
 // Firefox already open, opens a new window (same PID) → don't steal focus,
 // jump back to whatever was focused before.
-on "WindowOpenedOrChanged" {
-    match at-startup=false app-id="firefox" pid-exists=true
+on "VnrWindowOpened" {
+    match new-process=false app-id="firefox"
     niri-cmd "focus-window-previous"
 }
 ```
 
-The rule fires only for new (non-startup) Firefox windows that come from an already-running Firefox process. If this is the very first Firefox window, `pid-exists=false` — the rule is skipped and the window receives focus normally.
+### `VnrWindowOpened`
+
+A synthetic event emitted whenever a window opens for the first time. It is the enriched equivalent of `WindowOpenedOrChanged` filtered to `new-window=true`, and supports the `new-process` matcher:
+
+```kdl
+// React only to fresh app launches (new window, new process)
+on "VnrWindowOpened" {
+    match new-process=true
+    spawn-sh "notify-send 'neue App gestartet'"
+}
+
+// React to any new window regardless of process
+on "VnrWindowOpened" {
+    spawn-sh "..."
+}
+```

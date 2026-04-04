@@ -19,7 +19,7 @@ from veniri.eventstream.event_processor import EventProcessor
 from veniri.logger import setup_logging
 
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("main")
 
 console = Console()
 
