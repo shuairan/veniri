@@ -1,4 +1,5 @@
 import json
+import logging
 import subprocess  # noqa: S404
 from typing import Any
 
@@ -8,10 +9,12 @@ from niripy.instances import ActionCmd
 from pydantic import BaseModel
 
 from veniri.config.output_config import OutputsConfig
-from veniri.logger import logger
 from veniri.rules.types import Action
 from veniri.state_tracker import StateTracker
 from veniri.veniri_events import AnyEvent, VeniriEvent, VnrWindowChangedMonitor, VnrWindowFullscreenClosed
+
+
+logger = logging.getLogger(__name__)
 
 
 class ApplyDefaultColumnWidthAction(Action):

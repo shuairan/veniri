@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 import typing
 from dataclasses import dataclass, field
@@ -9,7 +10,6 @@ from typing import TYPE_CHECKING, Any
 from niripy.events import WindowOpenedOrChanged
 from pydantic import BaseModel
 
-from veniri.logger import logger
 from veniri.rules.types import Matcher
 
 
@@ -18,6 +18,9 @@ if TYPE_CHECKING:
 
     from veniri.state_tracker import StateTracker
     from veniri.veniri_events import AnyEvent
+
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------

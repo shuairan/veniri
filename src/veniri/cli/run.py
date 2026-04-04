@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from pathlib import Path
 from typing import Annotated
 
@@ -15,8 +16,10 @@ from rich.panel import Panel
 from veniri.cli.init import init
 from veniri.config.config_loader import ConfigLoader
 from veniri.eventstream.event_processor import EventProcessor
-from veniri.logger import logger
+from veniri.logger import setup_logging
 
+
+logger = logging.getLogger(__name__)
 
 console = Console()
 
@@ -69,8 +72,9 @@ async def _run_loop(config_loader: ConfigLoader, niripy: Instance) -> None:
             logger.info("config: reloaded successfully")
 
 
-def _run(config_path: Path = _DEFAULT_CONFIG) -> None:
+def _run(config_path: Path = _DEFAULT_CONFIG, debug: bool = False) -> None:
     """Start the veniri daemon."""
+    setup_logging(level=logging.DEBUG if debug else logging.INFO)
     config_loader = ConfigLoader(config_path)
     try:
         config_loader.load()  # validate at startup; errors exit with a clear message
@@ -100,21 +104,26 @@ _CONFIG_OPTION = typer.Option("--config", "-c", help="Path to config file")
 app = typer.Typer(name="veniri", help="niri automation daemon")
 
 
+_DEBUG_OPTION = typer.Option("--debug", help="Enable debug logging")
+
+
 @app.callback(invoke_without_command=True)
 def _default(
     ctx: typer.Context,
     config_path: Annotated[Path, _CONFIG_OPTION] = _DEFAULT_CONFIG,
+    debug: Annotated[bool, _DEBUG_OPTION] = False,
 ) -> None:
     if ctx.invoked_subcommand is None:
-        _run(config_path)
+        _run(config_path, debug=debug)
 
 
 @app.command()
 def run(
     config_path: Annotated[Path, _CONFIG_OPTION] = _DEFAULT_CONFIG,
+    debug: Annotated[bool, _DEBUG_OPTION] = False,
 ) -> None:
     """Start the veniri daemon."""
-    _run(config_path)
+    _run(config_path, debug=debug)
 
 
 app.command()(init)

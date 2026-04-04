@@ -2,26 +2,32 @@ import logging
 import sys
 
 
-def setup_logger(name: str = "veniri", level: int = logging.INFO) -> logging.Logger:
-    """Configures and returns a logger instance."""
-    logger = logging.getLogger(name)
-
-    # Only add handlers if they don't exist yet to avoid duplicate logs
-    if not logger.handlers:
-        logger.setLevel(level)
-
-        handler = logging.StreamHandler(sys.stdout)
-        handler.setLevel(level)
-
-        formatter = logging.Formatter(
-            "%(asctime)s - %(name)s - %(levelname)s - %(message)s", datefmt="%Y-%m-%d %H:%M:%S",
-        )
-        handler.setFormatter(formatter)
-
-        logger.addHandler(handler)
-
-    return logger
+class ShortNameFormatter(logging.Formatter):
+    def format(self, record):
+        if record.name.startswith("veniri."):
+            record.shortname = record.name.split(".")[-1]
+        else:
+            record.shortname = record.name
+        return super().format(record)
 
 
-# Create a default logger instance
-logger = setup_logger()
+def setup_logging(level: int = logging.INFO) -> None:
+    """Configures the root logger once at app startup."""
+    root = logging.getLogger()
+
+    if root.handlers:
+        return
+
+    root.setLevel(level)
+
+    formatter = ShortNameFormatter(
+        "%(asctime)s | %(levelname)-8s | %(shortname)-20s | %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+    )
+
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setLevel(level)
+    handler.setFormatter(formatter)
+    root.addHandler(handler)
+
+    logging.getLogger("watchfiles").setLevel(logging.WARNING)

@@ -5,7 +5,7 @@ difference: on a non-matching event of a relevant type, strict mode
 (strict=true) resets to step 0, while the default mode keeps its
 position and ignores irrelevant events between steps.
 """
-
+import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -13,10 +13,12 @@ from datetime import datetime
 from niripy import Instance
 
 from veniri.config.rule_config import SequenceRuleConfig
-from veniri.logger import logger
 from veniri.rules.filter import evaluate_filter
 from veniri.state_tracker import StateTracker
 from veniri.veniri_events import AnyEvent
+
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass

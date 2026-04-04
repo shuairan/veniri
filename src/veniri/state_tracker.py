@@ -1,3 +1,4 @@
+import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
 from enum import Enum, auto
@@ -5,7 +6,8 @@ from enum import Enum, auto
 from niripy.events import WindowClosed, WindowOpenedOrChanged, WindowsChanged
 from niripy.models import Output, Window, WindowLayout, Workspace
 
-from veniri.logger import logger
+
+logger = logging.getLogger(__name__)
 
 
 class ColumnChangeKind(Enum):

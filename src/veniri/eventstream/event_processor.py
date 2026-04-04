@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 
 from niripy import Instance
@@ -12,9 +13,11 @@ from veniri.config.config_loader import VeniriConfig
 from veniri.eventstream.event_enricher import EventEnricher
 from veniri.eventstream.functions import of_type
 from veniri.eventstream.rule_engine import RuleEngine
-from veniri.logger import logger
 from veniri.state_tracker import StateTracker
 from veniri.veniri_events import AnyEvent, VeniriEvent
+
+
+logger = logging.getLogger(__name__)
 
 
 class EventProcessor:

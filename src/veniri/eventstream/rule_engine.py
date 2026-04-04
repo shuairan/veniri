@@ -1,12 +1,12 @@
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 
 from reactivex import operators as ops
 
 from veniri.eventstream.functions import of_type
 from veniri.eventstream.sequence_matcher import CompletedSequenceState, SequenceState, make_sequence_reducer
-from veniri.logger import logger
 from veniri.rules.filter import evaluate_filter
 
 
@@ -17,6 +17,9 @@ if TYPE_CHECKING:
     from veniri.config.rule_config import RuleConfig, SequenceRuleConfig
     from veniri.state_tracker import StateTracker
     from veniri.veniri_events import AnyEvent
+
+
+logger = logging.getLogger(__name__)
 
 
 class RuleEngine:

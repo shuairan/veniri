@@ -3,7 +3,7 @@
 Subscribes to the shared event bus and re-emits enriched events.
 Detection functions are pure logic (no niri IPC).
 """
-
+import logging
 import time
 
 from niripy import Instance
@@ -20,7 +20,6 @@ from reactivex import Subject
 from reactivex import operators as ops
 
 from veniri.eventstream.functions import of_type
-from veniri.logger import logger
 from veniri.state_tracker import ColumnChangeKind, StateTracker
 from veniri.veniri_events import (
     VnrColumnStackFormed,
@@ -31,6 +30,9 @@ from veniri.veniri_events import (
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 class EventEnricher:
