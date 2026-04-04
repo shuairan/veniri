@@ -101,7 +101,9 @@ Use `--config <path>` to use a different config location.
 
 ## Built for niri
 
-veniri fills gaps where niri doesn't (yet) offer built-in automation support. As niri evolves, some features may become redundant — they'll be deprecated and removed in favor of the native implementation. The goal is to complement niri, not shadow it.
+veniri fills gaps where niri doesn't (yet) offer built-in automation support. 
+As niri evolves, some features may become redundant (and they'll be deprecated and removed in favor of the native implementation). 
+The goal is to complement niri, not shadow it.
 
 ### What does the name mean?
 

@@ -6,6 +6,7 @@ veniri is configured via a `config.kdl` file ([KDL format](https://kdl.dev/), in
 
 A complete example can be found in [config-example.kdl](config-example.kdl). Some useful examples can be found in [Examples.md](Examples.md)
 
+
 ## Top-level blocks
 
 ```kdl
@@ -23,6 +24,7 @@ outputs {
 ```
 
 All blocks are optional.
+
 
 ## Quick example
 
@@ -51,6 +53,7 @@ sequences {
     }
 }
 ```
+
 
 ## Reference
 

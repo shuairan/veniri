@@ -2,6 +2,7 @@
 
 Actions execute when a rule or sequence matches an event. Invalid action/event combinations are caught at config load time.
 
+
 ## `spawn-sh`
 
 Runs a shell command via `/bin/sh -c`. Supported on all events.
@@ -15,6 +16,7 @@ Event fields can be referenced with `{field}` template syntax:
 ```kdl
 spawn-sh "notify-send 'Window moved to {new_output}'"
 ```
+
 
 ## `niri-cmd`
 
@@ -31,6 +33,7 @@ niri-cmd "move-window-to-floating" id="{id}"
 niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
 ```
 
+
 ## `set-window-size`
 
 Sets the window width and/or height in logical pixels. Supported on all events that carry a `window` field.
@@ -46,6 +49,7 @@ set-window-size width=800                   // only one dimension
 | `500` | Set to 500 px |
 | `"-50"` | Shrink by 50 px |
 | `"+50"` | Grow by 50 px (quotes required for `+`) |
+
 
 ## `apply-default-column-width`
 
@@ -75,6 +79,7 @@ rules {
 ```sh
 niri msg --json outputs | jq 'keys'
 ```
+
 
 ## `restore-to-column`
 

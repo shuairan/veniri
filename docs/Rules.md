@@ -2,6 +2,7 @@
 
 Rules are the core building block: bind an event to one or more actions, with optional filters.
 
+
 ## Structure
 
 ```kdl
@@ -19,6 +20,7 @@ rules {
 ```
 
 Multiple rules for the same event are allowed — each rule subscribes independently.
+
 
 # Events
 
@@ -38,6 +40,20 @@ Common examples:
 | `WindowLayoutsChanged` | Window layout changed (size, position)                                         |
 
 (todo: CLI command to list all events and available fields)
+
+
+### React to a niri event
+
+```kdl
+rules {
+    on "WindowOpenedOrChanged" {
+        match app-id=r#"^com.mitchellh.ghostty$"# title="float"
+        spawn-sh "notify-send 'ghostty float window detected'"
+        niri-cmd "move-window-to-floating" id="{id}"
+    }
+}
+```
+
 
 ## veniri events
 
@@ -60,6 +76,7 @@ The `window` field is a niri [Window](https://docs.rs/niri-ipc/latest/niri_ipc/s
 
 > **Note:** Fullscreen and column events only track the **active (focused) window**. Changes triggered externally on non-focused windows (e.g. via `niri msg action fullscreen-window --id …`) are not detected.
 
+
 ### `VnrWindowOpened`
 
 A synthetic event emitted whenever a window opens for the first time. It is the enriched equivalent of `WindowOpenedOrChanged` filtered to `new-window=true`, and supports the `new-process` matcher:
@@ -77,6 +94,7 @@ on "VnrWindowOpened" {
 }
 ```
 
+
 ### `VnrColumnStackFormed`
 
 Emitted when two or more windows are stacked into a column for the first time.
@@ -93,6 +111,7 @@ on "VnrColumnStackFormed" {
     spawn-sh "notify-send 'column formed on DP-1'"
 }
 ```
+
 
 ### `VnrWindowFocused`
 

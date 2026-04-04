@@ -3,6 +3,7 @@
 Rules and sequence steps support `match` and `exclude` directives to control which events trigger actions.
 Fields of nested objects (e.g. `window.app-id`) are accessible directly by their sub-field name.
 
+
 ## `match`
 
 Includes events where the given fields match. Multiple fields within one `match` directive are AND-combined:
@@ -23,6 +24,22 @@ on "VnrWindowFullscreenOpened" {
 ```
 
 If no `match` directives are present, all events of the given type are accepted.
+
+
+### Multiple match directives (OR)
+
+Multiple `match` directives are OR-combined — any one matching is enough:
+
+```kdl
+rules {
+    on "VnrWindowFullscreenOpened" {
+        match output="DP-1"
+        match output="DP-2"
+        spawn-sh "notify-send 'Fullscreen on main displays'"
+    }
+}
+```
+
 
 ### Inline shorthand
 
@@ -60,6 +77,7 @@ on "VnrWindowFullscreenOpened" app-id="firefox" {
 // → fires if app-id is firefox OR vivaldi
 ```
 
+
 ## `exclude`
 
 Rejects events where the given fields match. Excludes take priority — if any `exclude` matches, the event is rejected regardless of `match` directives:
@@ -73,6 +91,7 @@ on "WindowOpenedOrChanged" {
 ```
 
 Multiple `exclude` directives are OR-combined (any matching exclude rejects the event).
+
 
 ## String matching
 
@@ -103,6 +122,7 @@ on "WindowOpenedOrChanged" {
 ```
 
 Note: for reacting to windows opening you can usually use `VnrWindowOpened` directly instead of `WindowOpenedOrChanged` with `new-window=true`.
+
 
 ### `new-process`
 

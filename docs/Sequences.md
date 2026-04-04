@@ -4,6 +4,7 @@ Sequences match a pattern of multiple events occurring in order. When all steps 
 
 _This feature is still under development and testing and may be buggy!_
 
+
 ## Structure
 
 ```kdl
@@ -21,6 +22,7 @@ sequences {
 }
 ```
 
+
 ## Parameters
 
 | Parameter | Type | Default | Description |
@@ -29,11 +31,13 @@ sequences {
 | `strict` | bool | `false` | If true, any non-matching event of a relevant type resets the sequence |
 | `name` | string | — | Optional label shown in log output |
 
+
 ## Default vs strict mode
 
 **Default (`strict=false`):** Steps can match with any number of unrelated events in between. Only the timeout resets the sequence. Best for most use cases.
 
 **Strict (`strict=true`):** Steps must match consecutively. If a relevant but non-matching event arrives between steps, the sequence resets. "Relevant" means the event type appears in any step of the sequence.
+
 
 ## Step actions
 
@@ -53,6 +57,7 @@ sequence within=10 {
 }
 ```
 
+
 ## `break`
 
 Resets the sequence if the specified event fires while the sequence is in progress (after the first step matched). Has no effect when the sequence has not started yet.
@@ -67,6 +72,7 @@ sequence name="fullscreen-restore-column" {
 ```
 
 Multiple `break` directives are allowed.
+
 
 ## Timeout and reset
 

@@ -1,20 +1,6 @@
 # Examples
 
-## Basics
-
-### React to a niri event
-
-```kdl
-rules {
-    on "WindowOpenedOrChanged" {
-        match app-id=r#"^com.mitchellh.ghostty$"# title="float"
-        spawn-sh "notify-send 'ghostty float window detected'"
-        niri-cmd "move-window-to-floating" id="{id}"
-    }
-}
-```
-
-### React to config reload
+## React to niri failing to reload config 
 
 ```kdl
 rules {
@@ -25,18 +11,21 @@ rules {
 ```
 
 
-### Multiple match directives (OR)
+## Portrait mode helpers
 
-Multiple `match` directives are OR-combined — any one matching is enough:
+* apply default column widht (also see [Features.md](Features.md#apply-default-column-width))
+* auto consume windows into column stacks on portrait screen
 
 ```kdl
-rules {
-    on "VnrWindowFullscreenOpened" {
-        match output="DP-1"
-        match output="DP-2"
-        spawn-sh "notify-send 'Fullscreen on main displays'"
+    // see "Features.md for setting the defaul column width
+    on "VnrWindowChangedMonitor" {
+        apply-default-column-width
     }
-}
+
+    // portrait mode on DP-2 should auto-consume windows into existing columns
+    on "VnrWindowChangedMonitor" new-output="DP-2" {
+        niri-cmd "consume-or-expel-window-left"
+    }
 ```
 
 
@@ -56,6 +45,7 @@ rules {
 }
 ```
 
+
 ## Restore window to column (on fullscreen close)
 
 https://github.com/niri-wm/niri/issues/426
@@ -74,7 +64,6 @@ sequences {
 ```
 
 This only applies to the **active (focused) window**. If the window was not in a column stack before going fullscreen, the action has no effect.
-
 
 
 ## open-windowed-fullscreen
@@ -106,9 +95,10 @@ rules {
 
 `new-process=false` means another window from the same process is already open. Without `app-id` the rule applies to every app.
 
+
 ## Always screencast the focused window
 
-niri supports dynamic window screencasting — the cast target follows focus automatically:
+niri supports dynamic window screencasting, here the cast target follows focus automatically:
 
 ```kdl
 rules {
@@ -118,9 +108,13 @@ rules {
 }
 ```
 
-Useful for streaming or recording where you always want the active window, not a fixed one.
+Useful for streaming or recording where you always want the active window, not a fixed one. 
+_Maybe there will be a new feature in the future to toggle such rules on/off_
+
 
 ## Disable column feature
+
+niri does not allow this by default, but we can simply expel windows as soon as they move into column
 
 ```kdl
 rules {

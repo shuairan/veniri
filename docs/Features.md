@@ -7,6 +7,7 @@ Supported event: `VnrWindowChangedMonitor`
 
 Automatically sets the column width when a window moves between outputs, windows adapt to each monitor's preferred layout.
 
+
 ### Configuration
 
 Define per-output defaults in the `outputs` block and bind the action to the monitor-change event:
@@ -35,7 +36,6 @@ Output names must match the connector name as reported by niri:
 ```sh
 niri msg --json outputs | jq 'keys'
 ```
-
 
 **Notes:**
 
