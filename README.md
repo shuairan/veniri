@@ -2,7 +2,7 @@
 
 _veni, vidi, niri!_
 
-veniri is an automation daemon that watches niri's event stream and can execute actions for single or multi-events.
+veniri is an automation daemon that watches [niri's](https://niri-wm.github.io/niri/) event stream and can execute actions for single or multi-events.
 
 It enriches niri's built-in events with additional higher-level events
 (e.g. detecting when a window moves to a different monitor)
@@ -17,7 +17,7 @@ veniri enriches niri's raw event stream with higher-level events, for example:
 - window entered or left fullscreen
 - windows stacked into a column, or a window expelled from a column
 
-See [Rules](docs/Rules.md#synthetic-veniri-events) for the full list.
+See [Rules](docs/Rules.md#veniri-events) for the full list.
 
 
 ## Configuration

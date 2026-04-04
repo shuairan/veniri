@@ -29,7 +29,7 @@ Multiple rules for the same event are allowed — each rule subscribes independe
 All niri built-in events are supported. Event names map directly to niri's IPC event names.
 See the [niri IPC docs](https://docs.rs/niri-ipc/latest/niri_ipc/enum.Event.html) for the full list and available fields.
 
-Common examples:
+Some examples:
 
 | Event | Description                                                                    |
 |---|--------------------------------------------------------------------------------|
