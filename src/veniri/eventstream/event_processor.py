@@ -46,6 +46,8 @@ class EventProcessor:
             self.state.outputs = self.niri.get_outputs()
             output = self.niri.get_focused_output()
             self.state.track_focused_output(output.name)
+            window = self.niri.get_focused_window()
+            self.state.track_focused_window(window, output.name)
         except Exception as e:  # noqa: BLE001
             logger.warning(f"Could not initialize state (niri not ready yet?): {e}")
 
