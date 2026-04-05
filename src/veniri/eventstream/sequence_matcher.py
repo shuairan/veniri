@@ -96,7 +96,10 @@ def make_sequence_reducer(
             start = now if seq.step_index == 0 else seq.start_time
 
             if seq.step_index == 0:
-                logger.debug("Sequence started (step 1/%d matched: %s)", len(rule.steps), type(event).__name__)
+                logger.info(
+                    f"sequence started rule={rule_label} id={seq.sequence_id} "
+                    f"step=1/{len(rule.steps)} event={type(event).__name__}",
+                )
 
             # All steps completed
             if next_index == len(rule.steps):
@@ -107,12 +110,10 @@ def make_sequence_reducer(
                 )
                 return CompletedSequenceState(last_event=event, sequence_id=seq.sequence_id)
 
-            logger.debug(
+            logger.info(
                 f"sequence step matched rule={rule_label} id={seq.sequence_id} "
-                f"step={next_index}/{len(rule.steps)} event={type(event).__name__}",
+                f"step={next_index + 1}/{len(rule.steps)} event={type(event).__name__}",
             )
-            # Advance to next step
-            logger.debug("Sequence advanced to step %d/%d", next_index + 1, len(rule.steps))
             return SequenceState(step_index=next_index, start_time=start, sequence_id=seq.sequence_id)
 
         # Non-matching event of a relevant type

@@ -14,7 +14,7 @@ from veniri.eventstream.event_enricher import EventEnricher
 from veniri.eventstream.functions import of_type
 from veniri.eventstream.rule_engine import RuleEngine
 from veniri.state_tracker import StateTracker
-from veniri.veniri_events import AnyEvent, VeniriEvent
+from veniri.veniri_events import AnyEvent, VeniriEvent, VnrColumnStackFormed
 
 
 logger = logging.getLogger(__name__)
@@ -55,9 +55,23 @@ class EventProcessor:
 
     def _setup_logging_pipelines(self) -> None:
         self._subscriptions.append(self.events.pipe(
+            of_type(NiriEvent),
+        ).subscribe(
+            on_next=lambda e: logger.info(f"niri: {e}"),
+            on_error=lambda e: logger.error(f"Error: {e}"),
+        ))
+
+        self._subscriptions.append(self.events.pipe(
             of_type(VeniriEvent),
         ).subscribe(
-            on_next=lambda e: logger.info(f"veniri: {_fmt_veniri_event(e)}"),
+            on_next=lambda e: logger.info(f"veniri: {e}"),
+            on_error=lambda e: logger.error(f"Error: {e}"),
+        ))
+
+        self._subscriptions.append(self.events.pipe(
+            of_type(VnrColumnStackFormed),
+        ).subscribe(
+            on_next=lambda e: logger.debug(f"veniri: VnrColumnStackFormed neighbors=[{e.fmt_neighbors()}]"),
             on_error=lambda e: logger.error(f"Error: {e}"),
         ))
 
@@ -74,7 +88,7 @@ class EventProcessor:
 
     def process_niri_event(self, event: NiriEvent) -> None:
         try:
-            logger.debug(f"Event: {event.name}")
+            logger.debug(f"niri event: {event.name}={event.model_dump()}")
             self.events.on_next(event)
         except Exception as e:  # noqa: BLE001
             logger.error(f"Error processing event: {e}")
@@ -84,14 +98,3 @@ class EventProcessor:
             self.rules.register_rule(rule)
         for sequence_rule in config.sequence_rules_config:
             self.rules.register_sequence_rule(sequence_rule)
-
-
-def _fmt_veniri_event(e: VeniriEvent) -> str:
-    parts = [type(e).__name__]
-    window = getattr(e, "window", None)
-    if window is not None:
-        parts.append(f"id={window.id} app-id={window.app_id or '?'}")
-    output = getattr(e, "output", None)
-    if output is not None:
-        parts.append(f"output={output}")
-    return " ".join(parts)

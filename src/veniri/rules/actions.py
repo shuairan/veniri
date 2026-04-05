@@ -132,7 +132,10 @@ class RestoreToColumn(Action):
 
         # Cancel if the window is no longer focused
         if state.active_window is None or state.active_window.id != window_id:
-            logger.info(f"restore-to-column: window {window_id} is no longer active, skipping")
+            logger.info(
+                f"restore-to-column: window {window_id} is no longer active, skipping "
+                f"(active_window={state.active_window.id if state.active_window else None})",
+            )
             return
 
         ws = state.get_window_state(window_id)

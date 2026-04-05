@@ -3,8 +3,20 @@ from niripy.models import Window
 from pydantic import BaseModel
 
 
+def _fmt_window(w: Window) -> str:
+    return f"id={w.id} app-id={w.app_id or '?'}"
+
+
 class VeniriEvent(BaseModel):
-    pass
+    def __str__(self) -> str:
+        parts = [type(self).__name__]
+        window: Window | None = getattr(self, "window", None)
+        if window is not None:
+            parts.append(_fmt_window(window))
+        output: str | None = getattr(self, "output", None)
+        if output is not None:
+            parts.append(f"output={output}")
+        return " ".join(parts)
 
 
 AnyEvent = NiriEvent | VeniriEvent
@@ -24,6 +36,9 @@ class VnrWindowChangedMonitor(VeniriEvent):
     old_output: str
     new_output: str
 
+    def __str__(self) -> str:
+        return f"VnrWindowChangedMonitor {_fmt_window(self.window)} [{self.old_output}] → [{self.new_output}]"
+
 
 class VnrWindowFullscreenOpened(VeniriEvent):
     window: Window
@@ -39,6 +54,12 @@ class VnrColumnStackFormed(VeniriEvent):
     column_index: int
     windows: list[Window]
     output: str
+
+    def __str__(self) -> str:
+        return f"VnrColumnStackFormed output={self.output}"
+
+    def fmt_neighbors(self) -> str:
+        return ", ".join(_fmt_window(w) for w in self.windows)
 
 
 class VnrWindowExpelledFromColumnStack(VeniriEvent):
