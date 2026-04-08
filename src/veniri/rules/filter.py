@@ -170,6 +170,35 @@ class NewProcessMatcher(Matcher):
 
 
 # ---------------------------------------------------------------------------
+# IsFullscreenMatcher
+# ---------------------------------------------------------------------------
+
+class IsFullscreenMatcher(Matcher):
+    """Matches whether the event's window is currently fullscreen (per state tracker).
+
+    is-fullscreen=true  → window is fullscreen
+    is-fullscreen=false → window is not fullscreen
+    """
+
+    def check(self, param: str, value: Any, event: AnyEvent, state: StateTracker) -> bool:
+        window = getattr(event, "window", None)
+        if window is None:
+            return False
+        try:
+            ws = state.get_window_state(window.id)
+        except KeyError:
+            return False
+        return ws.is_fullscreen == bool(value)
+
+    def validate_param(self, param: str, event_type: type[AnyEvent]) -> None:
+        if "window" not in _available_fields(event_type):
+            raise ValueError(
+                f"'is-fullscreen' requires the event to have a 'window' field; "
+                f"'{event_type.__name__}' does not."
+            )
+
+
+# ---------------------------------------------------------------------------
 # FilterDirective, FilterSet & evaluation
 # ---------------------------------------------------------------------------
 

@@ -57,7 +57,7 @@ class EventProcessor:
         self._subscriptions.append(self.events.pipe(
             of_type(NiriEvent),
         ).subscribe(
-            on_next=lambda e: logger.info(f"niri: {e}"),
+            on_next=lambda e: logger.info(f"niri: {e.name}"),
             on_error=lambda e: logger.error(f"Error: {e}"),
         ))
 

@@ -1,5 +1,5 @@
 from veniri.rules.actions import Action, ApplyDefaultColumnWidthAction, NiriCmd, RestoreToColumn, SetWindowSize, SpawnSh
-from veniri.rules.filter import NewProcessMatcher, NewWindowMatcher, ParamMatcher
+from veniri.rules.filter import IsFullscreenMatcher, NewProcessMatcher, NewWindowMatcher, ParamMatcher
 from veniri.rules.types import Matcher
 
 
@@ -13,6 +13,7 @@ ACTION_REGISTRY: dict[str, type[Action]] = {
 
 # Matchers keyed by param name. Params not found here use DEFAULT_MATCHER.
 MATCHER_REGISTRY: dict[str, Matcher] = {
+    "is-fullscreen": IsFullscreenMatcher(),
     "new-window": NewWindowMatcher(),
     "new-process": NewProcessMatcher(),
 }
