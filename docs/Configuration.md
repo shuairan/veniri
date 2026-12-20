@@ -23,41 +23,14 @@ outputs {
 }
 ```
 
-All blocks are optional.
+All blocks are optional and may appear more than once. Unknown entries are errors.
 
-
-## Quick example
-
-```kdl
-rules {
-    // Run a shell command when a window enters fullscreen on DP-1
-    on "VnrWindowFullscreenOpened" {
-        match output="DP-1"
-        spawn-sh "notify-send 'Fullscreen on main display'"
-    }
-
-    // Move matching windows to floating via niri IPC
-    on "WindowOpenedOrChanged" {
-        match app-id=r#"^com.mitchellh.ghostty$"# title="float"
-        niri-cmd "move-window-to-floating" id="{id}"
-    }
-}
-
-sequences {
-    // Detect Bitwarden popup in Firefox, resize and float it
-    sequence within=0.1 {
-        on "WindowOpenedOrChanged" { match app_id="firefox"; }
-        on "WindowOpenedOrChanged" { match title=r"Bitwarden"; }
-        niri-cmd "move-window-to-floating" id="{id}"
-        set-window-size width=500 height=600
-    }
-}
-```
+veniri reloads the config when the file changes. If the new config is invalid, the error is logged and the old one stays active. A reload resets sequences that are in progress.
 
 
 ## Reference
 
 - [Rules](Rules.md) — event binding, available events, execution model
 - [Filters](Filters.md) — `match` / `exclude` directives, regex, special params
-- [Actions](Actions.md) — `spawn-sh`, `niri-cmd`, `set-window-size`, and built-in actions
+- [Actions](Actions.md) — shell commands, niri actions and veniri's own actions
 - [Sequences](Sequences.md) — multi-event patterns, `strict`, `break`, step actions

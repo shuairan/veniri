@@ -11,7 +11,6 @@ rules {
         match app-id="steam"
         spawn-sh "qs -c noctalia-shell ipc call notifications enableDND"
     }
-    // currently "fullscreen close" will not be emitted when fullscreened window quits!
     /-on "VnrWindowFullscreenClosed" {
         match app-id="steam"
         spawn-sh "qs -c noctalia-shell ipc call notifications disableDND"

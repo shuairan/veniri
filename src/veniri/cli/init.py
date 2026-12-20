@@ -7,7 +7,7 @@ from rich.console import Console
 
 console = Console()
 
-_DEFAULT_CONFIG = Path.home() / ".config" / "veniri" / "config.kdl"
+DEFAULT_CONFIG_PATH = Path.home() / ".config" / "veniri" / "config.kdl"
 
 DEFAULT_CONFIG = """\
 rules {
@@ -26,7 +26,7 @@ outputs {
 def init(
     config_path: Annotated[
         Path, typer.Option("--config", "-c", help="Path to config file"),
-    ] = _DEFAULT_CONFIG,
+    ] = DEFAULT_CONFIG_PATH,
     force: Annotated[  # noqa: FBT002
         bool, typer.Option("--force", "-f", help="Overwrite existing config"),
     ] = False,

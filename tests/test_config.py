@@ -1,9 +1,12 @@
 """Tests for config loading pipeline: KDL transformer, resolution helpers, Pydantic models."""
 
+import re
+from pathlib import Path
+
 import kdl
 import pytest
 
-from veniri.config.config_loader import ConfigLoader
+from veniri.config.config_loader import ConfigError, ConfigLoader
 from veniri.config.kdl_transformer import transform_kdl_document
 from veniri.config.output_config import OutputsConfig
 from veniri.config.rule_config import (
@@ -505,3 +508,54 @@ rules {
         assert len(rule.filter.matches) == 2
         assert len(rule.filter.excludes) == 1
         assert rule.filter.excludes[0].params == {"output": "HDMI-1"}
+
+
+class TestConfigErrors:
+    @pytest.mark.parametrize(("config", "message"), [
+        ('rulez { }', "unknown entry 'rulez'"),
+        ('rules { on "WindowClosed" { spwan-sh "x"; }; }', "unknown entry 'spwan-sh'"),
+        ('rules { on { spawn-sh "x"; }; }', "exactly one event name"),
+        ('rules { on "VnrWindowOpened" { match app-id="["; spawn-sh "x"; }; }', "invalid regex"),
+        ('rules { on "VnrWindowOpened" { match pid="1"; spawn-sh "x"; }; }', "without quotes"),
+        ('rules { on "VnrWindowOpened" { match new-process="false"; spawn-sh "x"; }; }', "true or false"),
+        ('rules { on "VnrWindowOpened" { set-window-size widht=5; }; }', "widht"),
+        ('rules { on "VnrWindowOpened" { set-window-size width="big"; }; }', "width"),
+        ('sequences { sequence witihn=1 { on "WindowClosed"; }; }', "unknown property witihn"),
+        ('sequences { sequence { spawn-sh "x"; }; }', "at least one 'on' step"),
+        ('sequences { sequence { on "WindowClosed"; restore-to-column; }; }', "does not support event"),
+        ("rules {", None),
+    ])
+    def test_invalid_config_is_rejected(self, tmp_path, config, message):
+        path = tmp_path / "config.kdl"
+        path.write_text(config)
+        with pytest.raises(ConfigError, match=message):
+            ConfigLoader(path).load()
+
+    def test_repeated_blocks_names_and_integers(self, tmp_path):
+        path = tmp_path / "config.kdl"
+        path.write_text("""\
+rules { on "WindowClosed" { niri-cmd "focus-column" index=1; }; }
+rules { on "WindowClosed" { spawn-sh "b"; }; }
+sequences { sequence name="foo" { on "WindowClosed"; }; }
+""")
+        config = ConfigLoader(path).load()
+        assert len(config.rules_config) == 2
+        assert str(config.rules_config[0].actions[0]) == "niri-cmd focus-column index=1"
+        assert config.sequence_rules_config[0].name == "foo"
+
+    def test_example_configs_are_valid(self):
+        root = Path(__file__).parent.parent
+        assert ConfigLoader(root / "docs" / "config-example.kdl").load().rules_config
+        blocks = [
+            block.split("```")[0]
+            for doc in [root / "README.md", *(root / "docs").glob("*.md")]
+            for block in doc.read_text().split("```kdl\n")[1:]
+        ]
+        full_configs = [b for b in blocks if re.match(r"(rules|sequences|outputs) \{", b)]
+        assert len(full_configs) > 5
+        for block in full_configs:
+            transformed = transform_kdl_document(kdl.parse(block))
+            for rule in transformed["rules"]:
+                RuleConfig.model_validate(rule)
+            for sequence in transformed["sequences"]:
+                SequenceRuleConfig.model_validate(sequence)

@@ -2,19 +2,16 @@
 
 Sequences match a pattern of multiple events occurring in order. When all steps match, the final actions fire.
 
-_This feature is still under development and testing and may be buggy!_
-
-
 ## Structure
 
 ```kdl
 sequences {
     sequence within=5.0 {
-        on "EventA" {
-            match field="value"      // optional filter
+        on "VnrWindowOpened" {
+            match app-id="firefox"   // optional filter
             spawn-sh "step matched"  // optional step action
         }
-        on "EventB" { }
+        on "VnrWindowFullscreenOpened"
 
         // final actions — fire only after all steps completed
         spawn-sh "sequence complete"
@@ -34,9 +31,11 @@ sequences {
 
 ## Default vs strict mode
 
-**Default (`strict=false`):** Steps can match with any number of unrelated events in between. Only the timeout resets the sequence. Best for most use cases.
+**Default (`strict=false`):** Non-matching events between the steps are ignored. Only the timeout and `break` reset the sequence. Best for most use cases.
 
-**Strict (`strict=true`):** Steps must match consecutively. If a relevant but non-matching event arrives between steps, the sequence resets. "Relevant" means the event type appears in any step of the sequence.
+**Strict (`strict=true`):** Steps must match consecutively. If a relevant but non-matching event arrives between steps, the sequence resets; if that event matches the first step, a new attempt starts with it. "Relevant" means the event type appears in any step of the sequence.
+
+Steps are **not** tied to the same window: `VnrWindowFullscreenOpened` of one window followed by `VnrWindowFullscreenClosed` of another completes a sequence. Use filters to narrow it down.
 
 
 ## Step actions
@@ -76,7 +75,7 @@ Multiple `break` directives are allowed.
 
 ## Timeout and reset
 
-- The timeout starts when the first step matches
+- The timeout starts when the first step matches. If the first step matches again before the second one does, the sequence restarts from there, including the step's actions
 - If the elapsed time exceeds `within` seconds, the sequence resets
 - Without `within`, the sequence never times out
 - After a successful completion, the sequence immediately starts listening for the next match

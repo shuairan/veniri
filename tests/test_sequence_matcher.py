@@ -2,22 +2,47 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
+from unittest.mock import MagicMock
 
 
 if TYPE_CHECKING:
     from veniri.rules.types import Action
 
 from conftest import make_action, make_engine, make_monitor_event, make_window
+from reactivex.operators._timestamp import Timestamp
 
 from veniri.config.rule_config import SequenceRuleConfig, SequenceStep
+from veniri.eventstream.sequence_matcher import CompletedSequenceState, SequenceState, make_sequence_reducer
 from veniri.rules.filter import FilterDirective, FilterSet
+from veniri.state_tracker import StateTracker
 from veniri.veniri_events import (
     VnrWindowChangedMonitor,
     VnrWindowExpelledToFullscreen,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
 )
+
+
+class TestLooseTimeout:
+    def test_repeated_first_step_restarts_the_timeout(self):
+        rule = SequenceRuleConfig(
+            steps=[
+                SequenceStep(event_type=VnrWindowFullscreenOpened, actions=[]),
+                SequenceStep(event_type=VnrWindowFullscreenClosed, actions=[]),
+            ],
+            within_seconds=1.0, actions=[],
+        )
+        reducer = make_sequence_reducer(rule, StateTracker(), MagicMock())
+        start = datetime(2026, 1, 1, tzinfo=UTC)
+        opened = VnrWindowFullscreenOpened(window=make_window(), output="DP-1")
+        closed = VnrWindowFullscreenClosed(window=make_window(), output="DP-1")
+
+        seq = SequenceState()
+        for seconds, event in ((0, opened), (0.9, opened), (1.1, closed)):
+            seq = reducer(seq, Timestamp(value=event, timestamp=start + timedelta(seconds=seconds)))
+        assert isinstance(seq, CompletedSequenceState)
 
 
 # ===========================================================================
@@ -145,26 +170,23 @@ class TestStrictSequence:
         assert len(final.calls) == 1
 
     def test_resets_on_wrong_relevant_event(self):
-        """A relevant event that doesn't match the current step resets the sequence."""
         engine, events, _ = make_engine()
         final = make_action("done")
+        engine.register_sequence_rule(self._same_type_rule(final_actions=[final]))
 
-        rule = SequenceRuleConfig(
-            steps=[
-                SequenceStep(event_type=VnrWindowFullscreenOpened, actions=[]),
-                SequenceStep(event_type=VnrWindowFullscreenClosed, actions=[]),
-            ],
-            within_seconds=5.0,
-            strict=True,
-            actions=[final],
-        )
-        engine.register_sequence_rule(rule)
-
-        win = make_window()
-        events.on_next(VnrWindowFullscreenOpened(window=win, output="DP-1"))
-        events.on_next(VnrWindowFullscreenOpened(window=make_window(window_id=2), output="DP-2"))
-        events.on_next(VnrWindowFullscreenClosed(window=win, output="DP-1"))
+        for output in ("DP-1", "DP-3", "DP-2"):
+            events.on_next(make_monitor_event(new_output=output))
         assert len(final.calls) == 0
+
+    def test_mismatch_can_start_a_new_sequence(self):
+        """DP-1, DP-1, DP-2: the second DP-1 breaks the first attempt but begins the next one."""
+        engine, events, _ = make_engine()
+        final = make_action("done")
+        engine.register_sequence_rule(self._same_type_rule(final_actions=[final]))
+
+        for output in ("DP-1", "DP-1", "DP-2"):
+            events.on_next(make_monitor_event(new_output=output))
+        assert len(final.calls) == 1
 
     def test_ignores_unrelated_event_types(self):
         """Events not part of any step are ignored even in strict mode."""
@@ -407,7 +429,10 @@ class TestStrictVsLoose:
 
         steps = [
             SequenceStep(event_type=VnrWindowFullscreenOpened, actions=[]),
-            SequenceStep(event_type=VnrWindowFullscreenClosed, actions=[]),
+            SequenceStep(
+                event_type=VnrWindowFullscreenClosed, actions=[],
+                filter=FilterSet(matches=[FilterDirective(params={"output": "DP-1"})]),
+            ),
         ]
 
         engine_s, events_s, _ = make_engine()
@@ -422,7 +447,7 @@ class TestStrictVsLoose:
 
         for subj in [events_s, events_l]:
             subj.on_next(VnrWindowFullscreenOpened(window=win, output="DP-1"))
-            subj.on_next(VnrWindowFullscreenOpened(window=make_window(window_id=2), output="DP-2"))
+            subj.on_next(VnrWindowFullscreenClosed(window=make_window(window_id=2), output="DP-2"))
             subj.on_next(VnrWindowFullscreenClosed(window=win, output="DP-1"))
 
         assert len(final_s.calls) == 0  # strict: noise resets sequence

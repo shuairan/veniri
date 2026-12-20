@@ -1,6 +1,6 @@
 # Actions
 
-Actions execute when a rule or sequence matches an event. Invalid action/event combinations are caught at config load time.
+Actions execute when a rule or sequence matches an event. Invalid action/event combinations are caught at config load time. For the final actions of a sequence, the event of the last step counts.
 
 
 ## `spawn-sh`
@@ -11,11 +11,20 @@ Runs a shell command via `/bin/sh -c`. Supported on all events.
 spawn-sh "notify-send 'Hello from veniri'"
 ```
 
-Event fields can be referenced with `{field}` template syntax:
+The fields of the event are available as environment variables, named `VENIRI_` plus the field name in upper case:
 
 ```kdl
-spawn-sh "notify-send 'Window moved to {new_output}'"
+on "VnrWindowChangedMonitor" {
+    spawn-sh "notify-send \"$VENIRI_APP_ID moved to $VENIRI_NEW_OUTPUT\""
+}
 ```
+
+- Window fields have no extra prefix: `VENIRI_ID`, `VENIRI_APP_ID`, `VENIRI_TITLE`, `VENIRI_PID`, ...
+- On `VnrWindowFocused`, the previous window is available as `VENIRI_PREVIOUS_APP_ID` etc.
+- Missing values are empty, booleans are `true` or `false`. Lists are not available.
+- Always put the variables in double quotes, as window titles can contain any character.
+
+`{field}` placeholders work only in `niri-cmd` and `set-window-size`. The optional `cwd="/path"` sets the working directory.
 
 
 ## `niri-cmd`
@@ -26,17 +35,20 @@ Fires a niri action via IPC. Any action from the [niri IPC docs](https://docs.rs
 niri-cmd "focus-column-right"
 ```
 
-With placeholder parameters `{field}` templates are resolved from the event:
+Parameters are passed on to niri. A `{field}` placeholder is replaced by the event's field, values in `{'...': ...}` form are parsed as JSON:
 
 ```kdl
 niri-cmd "move-window-to-floating" id="{id}"
-niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
+niri-cmd "set-window-width" id="{id}" change="{'SetProportion': 50}"
+niri-cmd "focus-column" index=1
 ```
+
+Without `id`, most niri actions apply to the focused window, which is not necessarily the window of the event.
 
 
 ## `set-window-size`
 
-Sets the window width and/or height in logical pixels. Supported on all events that carry a `window` field.
+Sets the window width and/or height in logical pixels. Applies to the window of the event, or to the focused window if the event has none. A different window can be set with `id`.
 
 ```kdl
 set-window-size width=500 height=600
@@ -55,7 +67,7 @@ set-window-size width=800                   // only one dimension
 
 Only supported on `VnrWindowChangedMonitor`.
 
-Applies the per-output column width defined in the `outputs` config block when a window moves between monitors. If the target output has no entry in `outputs`, the action does nothing silently.
+Applies the per-output column width defined in the `outputs` config block when a window moves between monitors. If the target output has no entry in `outputs`, the action does nothing.
 
 ```kdl
 outputs {
@@ -102,7 +114,6 @@ sequences {
 
 **Notes:**
 - Only acts on the **active (focused) window**. If the window is not focused when `VnrWindowFullscreenClosed` fires, the action is skipped.
-- Has no effect if the window was not in a column stack before going fullscreen.
-- Does nothing if the former column neighbors no longer exist.
+- Has no effect if the window was not in a column stack before going fullscreen, or if all former neighbors are closed.
 - May restore to the wrong column if the fullscreen column was moved.
 - Deprecated when [niri#426](https://github.com/niri-wm/niri/issues/426) is resolved.

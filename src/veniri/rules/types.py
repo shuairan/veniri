@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel, ConfigDict
 
 
 if TYPE_CHECKING:
@@ -13,21 +13,23 @@ if TYPE_CHECKING:
     from veniri.veniri_events import AnyEvent
 
 
-class EventSupportMixin(ABC, BaseModel):
-    @computed_field
+class Action(ABC, BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     @property
     def name(self) -> str:
-        return self.__class__.__name__
+        return type(self).__name__
+
+    def __str__(self) -> str:
+        return self.name
 
     @abstractmethod
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         pass
 
     def supports_event_type(self, event_type: type[AnyEvent]) -> bool:
-        return any(issubclass(event_type, supported) for supported in self.supported_events())
+        return issubclass(event_type, self.supported_events())
 
-
-class Action(EventSupportMixin, ABC):
     @abstractmethod
     def execute(self, event: AnyEvent, niri: Instance, state: StateTracker | None = None) -> None:
         pass
@@ -40,8 +42,5 @@ class Matcher(ABC):
     def check(self, param: str, value: Any, event: AnyEvent, state: StateTracker) -> bool:
         """Return True if the event satisfies param=value."""
 
-    def validate_param(self, param: str, event_type: type[AnyEvent]) -> None:
-        """Validate at config load time that param is valid for event_type.
-
-        Override to perform validation. Default: no-op (accepts everything).
-        """
+    def validate_param(self, param: str, value: Any, event_type: type[AnyEvent]) -> None:
+        """Raise ValueError at config load time if param=value makes no sense for event_type."""

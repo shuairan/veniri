@@ -7,14 +7,14 @@ Rules are the core building block: bind an event to one or more actions, with op
 
 ```kdl
 rules {
-    on "EventName" {
+    on "VnrWindowOpened" {
         // optional filters
-        match field="value"
-        exclude field="other"
+        match app-id="firefox"
+        exclude title="Private Browsing"
 
         // one or more actions
-        spawn-sh "command"
-        niri-cmd "action"
+        spawn-sh "notify-send hello"
+        niri-cmd "center-column"
     }
 }
 ```
@@ -26,7 +26,7 @@ Multiple rules for the same event are allowed — each rule subscribes independe
 
 ## niri events
 
-All niri built-in events are supported. Event names map directly to niri's IPC event names.
+All built-in events of niri 25.11 are supported. Events added in newer niri versions are skipped until niripy knows them. Event names map directly to niri's IPC event names.
 See the [niri IPC docs](https://docs.rs/niri-ipc/latest/niri_ipc/enum.Event.html) for the full list and available fields.
 
 Some examples:
@@ -39,7 +39,7 @@ Some examples:
 | `WorkspaceActivated` | A workspace was activated                                                      |
 | `WindowLayoutsChanged` | Window layout changed (size, position)                                         |
 
-(todo: CLI command to list all events and available fields)
+niri sends its current state on every connect, so `ConfigLoaded`, `WindowsChanged` and `WorkspacesChanged` also fire when veniri starts or reloads its config.
 
 
 ### React to a niri event
@@ -62,42 +62,37 @@ veniri emits additional higher-level events derived from niri's event stream.
 | Event | Fields | Description |
 |---|---|---|
 | `VnrWindowOpened` | `window` | Window opened for the first time (see below) |
-| `VnrWindowFocused` | `window`, `output` | Window received focus — fires for both focus changes and newly opened windows (see below) |
-| `VnrWindowChangedMonitor` | `window`, `old-output`, `new-output` | Window moved to a different output |
+| `VnrWindowFocused` | `window`, `output`, `previous-window` | Window received focus — fires for both focus changes and newly opened windows (see below) |
+| `VnrWindowChangedMonitor` | `window`, `old-output`, `new-output` | Window moved to a different output. Does not fire when a whole workspace moves |
 | `VnrWindowFullscreenOpened` | `window`, `output` | Window entered fullscreen |
-| `VnrWindowFullscreenClosed` | `window`, `output` | Window left fullscreen |
-| `VnrColumnStackFormed` | `windows`, `column-index`, `output` | Two or more windows stacked into a column |
+| `VnrWindowFullscreenClosed` | `window`, `output` | Window left fullscreen or was closed while fullscreen |
+| `VnrColumnStackFormed` | `windows`, `column-index`, `output` | A column stack of two or more windows was formed, or a window joined one |
 | `VnrWindowExpelledFromColumnStack` | `window`, `former-neighbors`, `output` | Window left its column stack |
 | `VnrWindowExpelledToFullscreen` | `window`, `former-neighbors`, `column-position`, `output` | Window left a column stack and entered fullscreen |
 
 The `window` field is a niri [Window](https://docs.rs/niri-ipc/latest/niri_ipc/struct.Window.html) object — its sub-fields (`id`, `app-id`, `title`, etc.) can be used directly in `match`/`exclude`.
 
-> **Note:** Synthetic veniri events are derived by comparing each incoming niri event against the previous state. They are emitted *after* the niri event that triggered them, never simultaneously with it.
+veniri events are derived by comparing each niri event with the previous state. Rules see them after the niri event that caused them.
 
-> **Note:** Fullscreen and column events only track the **active (focused) window**. Changes triggered externally on non-focused windows (e.g. via `niri msg action fullscreen-window --id …`) are not detected.
+**Fullscreen detection:** niri's IPC does not report fullscreen, so veniri compares the window size with the output size. Windows that fill the output without being fullscreen are reported as well (e.g. maximized to the edges without a bar), windowed fullscreen is not.
 
 
 ### `VnrWindowOpened`
 
-A synthetic event emitted whenever a window opens for the first time. It is the enriched equivalent of `WindowOpenedOrChanged` filtered to `new-window=true`, and supports the `new-process` matcher:
+Emitted once when a window opens, unlike `WindowOpenedOrChanged`, which also fires on title and other changes. Supports the `new-process` matcher:
 
 ```kdl
 // React only to fresh app launches (new window, new process)
 on "VnrWindowOpened" {
     match new-process=true
-    spawn-sh "notify-send 'neue App gestartet'"
-}
-
-// React to any new window regardless of process
-on "VnrWindowOpened" {
-    spawn-sh "..."
+    spawn-sh "notify-send 'new app started'"
 }
 ```
 
 
 ### `VnrColumnStackFormed`
 
-Emitted when two or more windows are stacked into a column for the first time.
+Emitted when a column stack forms and each time another window joins it. Also emitted when a stack moves to another workspace.
 
 - `windows` — all windows currently in the column (not just the newly added one)
 - `column-index` — x-position of the column in niri's scrolling layout coordinate system (not a 0-based array index)
@@ -115,13 +110,19 @@ on "VnrColumnStackFormed" {
 
 ### `VnrWindowFocused`
 
-Emitted when the focused window changes. veniri fires this both when focus changes between existing windows (`WindowFocusChanged`) and when a **newly opened window** receives focus.
+Emitted when the focused window changes, including newly opened windows that receive focus. (niri does not send `WindowFocusChanged` for those.)
 
-niri does not emit `WindowFocusChanged` for new windows — focus info for new windows is embedded in `WindowOpenedOrChanged`. veniri normalises this so that `VnrWindowFocused` fires reliably in both cases.
+`previous-window` is the window that was focused before. It is empty if no window had focus, for example at startup or after a launcher or lock screen was focused. Its fields can be matched with the [`previous-*` params](Filters.md#previous-).
 
 ```kdl
 on "VnrWindowFocused" {
-    spawn-sh "notify-send 'focused: {app_id}'"
+    spawn-sh "notify-send \"focused: $VENIRI_APP_ID\""
+}
+
+// React when leaving a fullscreen window
+on "VnrWindowFocused" {
+    match previous-is-fullscreen=true
+    spawn-sh "notify-send 'left fullscreen'"
 }
 ```
 

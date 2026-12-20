@@ -39,9 +39,7 @@ class RuleEngine:
             if not evaluate_filter(event, rule.filter, self.state):
                 return
             for action in rule.actions:
-                window = getattr(event, "window", None)
-                event_desc = f" (app-id={window.app_id})" if window else ""
-                logger.info(f"rule: {rule.event_type.__name__}{event_desc} → action: {action.name}")
+                logger.info(f"rule: {event} → {action}")
                 try:
                     action.execute(event, self.niri, self.state)
                 except Exception as e:  # noqa: BLE001
@@ -54,7 +52,9 @@ class RuleEngine:
     def register_sequence_rule(self, rule: SequenceRuleConfig) -> None:
         reducer = make_sequence_reducer(rule, self.state, self.niri)
 
-        def execute_final(seq: CompletedSequenceState) -> None:
+        def execute_final(seq: SequenceState | CompletedSequenceState) -> None:
+            if not isinstance(seq, CompletedSequenceState):
+                return
             for action in rule.actions:
                 try:
                     action.execute(seq.last_event, self.niri, self.state)
@@ -64,7 +64,6 @@ class RuleEngine:
         self._subscriptions.append(self.events.pipe(
             ops.timestamp(),
             ops.scan(reducer, SequenceState()),
-            ops.filter(lambda s: isinstance(s, CompletedSequenceState)),
         ).subscribe(
             on_next=execute_final,
             on_error=lambda e: logger.error(f"Sequence error: {e}"),

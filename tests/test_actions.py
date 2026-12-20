@@ -5,8 +5,15 @@ from conftest import make_window
 from pydantic import BaseModel
 
 from veniri.config.output_config import OutputsConfig
-from veniri.rules.actions import ApplyDefaultColumnWidthAction, NiriCmd, SetWindowSize, SpawnSh, _parse_size_change
-from veniri.veniri_events import VeniriEvent, VnrWindowChangedMonitor
+from veniri.rules.actions import (
+    ApplyDefaultColumnWidthAction,
+    NiriCmd,
+    SetWindowSize,
+    SpawnSh,
+    _get_attr,
+    _parse_size_change,
+)
+from veniri.veniri_events import VeniriEvent, VnrWindowChangedMonitor, VnrWindowFocused
 
 
 # ---------------------------------------------------------------------------
@@ -39,7 +46,7 @@ class TestApplyDefaultColumnWidthAction:
         action = ApplyDefaultColumnWidthAction(outputs_config=config)
         niri = MagicMock()
         action.execute(VnrWindowChangedMonitor(window=make_window(), old_output="DP-1", new_output="DP-2"), niri)
-        niri.action.assert_called_once_with("set-column-width", change={"SetProportion": 70.0})
+        niri.action.assert_called_once_with("set-window-width", id=1, change={"SetProportion": 70.0})
 
     def test_supported_events(self):
         assert ApplyDefaultColumnWidthAction().supported_events() == (VnrWindowChangedMonitor,)
@@ -79,7 +86,7 @@ class TestNiriCmdResolveParams:
 class TestNiriCmdGetAttr:
     def test_field_directly_on_event(self):
         event = VnrWindowChangedMonitor(window=make_window(), old_output="A", new_output="B")
-        assert NiriCmd._get_attr(event, "old_output") == "A"
+        assert _get_attr(event, "old_output") == "A"
 
     def test_field_in_nested_model(self):
         class Inner(BaseModel):
@@ -88,15 +95,15 @@ class TestNiriCmdGetAttr:
         class Outer(BaseModel):
             window: Inner
 
-        assert NiriCmd._get_attr(Outer(window=Inner(title="Firefox")), "title") == "Firefox"
+        assert _get_attr(Outer(window=Inner(title="Firefox")), "title") == "Firefox"
 
     def test_nested_window_field(self):
         event = VnrWindowChangedMonitor(window=make_window(window_id=5), old_output="A", new_output="B")
-        assert NiriCmd._get_attr(event, "id") == 5
+        assert _get_attr(event, "id") == 5
 
     def test_missing_field_raises_attribute_error(self):
         with pytest.raises(AttributeError):
-            NiriCmd._get_attr(VeniriEvent(), "nonexistent")
+            _get_attr(VeniriEvent(), "nonexistent")
 
 
 # ---------------------------------------------------------------------------
@@ -123,17 +130,28 @@ class TestNiriCmdExecute:
 # ---------------------------------------------------------------------------
 
 class TestSpawnSh:
-    def test_runs_shell_command(self):
-        action = SpawnSh(cmd="echo hello")
+    def _run(self, action, event):
         with patch("veniri.rules.actions.subprocess.Popen") as mock_popen:
-            action.execute(VeniriEvent(), MagicMock())
-        mock_popen.assert_called_once_with(["/bin/sh", "-c", "echo hello"])
+            action.execute(event, MagicMock())
+        return mock_popen.call_args
 
-    def test_passes_extra_params_to_subprocess(self):
-        action = SpawnSh(cmd="echo", params={"env": {"FOO": "bar"}})
-        with patch("veniri.rules.actions.subprocess.Popen") as mock_popen:
-            action.execute(VeniriEvent(), MagicMock())
-        mock_popen.assert_called_once_with(["/bin/sh", "-c", "echo"], env={"FOO": "bar"})
+    def test_runs_shell_command(self):
+        call = self._run(SpawnSh(cmd="echo hello", cwd="/work"), VeniriEvent())
+        assert call.args == (["/bin/sh", "-c", "echo hello"],)
+        assert call.kwargs["cwd"] == "/work"
+
+    def test_event_fields_are_environment_variables(self):
+        event = VnrWindowFocused(
+            window=make_window(window_id=5, title="$(id) ' \"", app_id="new"), output="DP-1",
+            previous_window=make_window(window_id=4, app_id="old"),
+        )
+        env = self._run(SpawnSh(cmd="x"), event).kwargs["env"]
+        assert env["VENIRI_ID"] == "5"
+        assert env["VENIRI_TITLE"] == "$(id) ' \""
+        assert env["VENIRI_OUTPUT"] == "DP-1"
+        assert env["VENIRI_IS_FOCUSED"] == "false"
+        assert env["VENIRI_PREVIOUS_APP_ID"] == "old"
+        assert "PATH" in env
 
     def test_supported_events_includes_niri_and_veniri(self):
         from niripy.events import NiriEvent
@@ -204,3 +222,10 @@ class TestSetWindowSize:
         niri = MagicMock()
         action.execute(VeniriEvent(), niri)
         niri.action.assert_not_called()
+
+    def test_targets_event_window(self):
+        event = VnrWindowChangedMonitor(window=make_window(window_id=42), old_output="A", new_output="B")
+        for action in (SetWindowSize(width=5), SetWindowSize(width=5, id="{id}")):
+            niri = MagicMock()
+            action.execute(event, niri)
+            niri.action.assert_called_once_with("set-window-width", id=42, change={"SetFixed": 5})

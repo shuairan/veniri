@@ -8,9 +8,11 @@ from types import UnionType
 from typing import TYPE_CHECKING, Any
 
 from niripy.events import WindowOpenedOrChanged
+from niripy.models import Window  # noqa: TC002 (Pydantic needs runtime access)
 from pydantic import BaseModel
 
 from veniri.rules.types import Matcher
+from veniri.veniri_events import VnrWindowOpened
 
 
 if TYPE_CHECKING:
@@ -22,10 +24,6 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _is_string_annotation(annotation: object) -> bool:
     """Detects str, Optional[str] and str | None correctly."""
@@ -52,33 +50,17 @@ def _resolve_match_target(event: object, field_name: str) -> tuple[BaseModel, st
     return None
 
 
-def _resolve_field_type(event_type: type, field_name: str) -> bool:
-    """Check if *field_name* exists on *event_type* or a nested BaseModel field."""
-    return field_name in _available_fields(event_type)
-
-
-def _available_fields(event_type: type) -> set[str]:
-    """Collect all matchable field names for an event type (including nested models)."""
-    fields: set[str] = set()
+def _available_fields(event_type: type) -> dict[str, FieldInfo]:
+    """All matchable fields of an event type, including those of nested models."""
     if not issubclass(event_type, BaseModel):
-        return fields
-    fields.update(event_type.model_fields.keys())
+        return {}
+    fields: dict[str, FieldInfo] = dict(event_type.model_fields)
     for finfo in event_type.model_fields.values():
-        ann = finfo.annotation
-        # Unwrap Optional / Union
-        if typing.get_origin(ann) in (UnionType, typing.Union):
-            for arg in typing.get_args(ann):
-                if isinstance(arg, type) and issubclass(arg, BaseModel):
-                    ann = arg
-                    break
-        if isinstance(ann, type) and issubclass(ann, BaseModel):
-            fields.update(ann.model_fields.keys())
+        for ann in typing.get_args(finfo.annotation) or (finfo.annotation,):
+            if isinstance(ann, type) and issubclass(ann, BaseModel) and typing.get_origin(finfo.annotation) is not list:
+                fields = {**ann.model_fields, **fields}
     return fields
 
-
-# ---------------------------------------------------------------------------
-# ParamMatcher (default matcher)
-# ---------------------------------------------------------------------------
 
 class ParamMatcher(Matcher):
     """Default matcher: resolves fields from event (or nested models), regex for strings."""
@@ -98,20 +80,29 @@ class ParamMatcher(Matcher):
             return bool(re.search(str(value), str(actual or "")))
         return actual == value
 
-    def validate_param(self, param: str, event_type: type[AnyEvent]) -> None:
-        field_name = param.replace("-", "_")
-        if not _resolve_field_type(event_type, field_name):
-            valid = sorted(_available_fields(event_type))
+    def validate_param(self, param: str, value: Any, event_type: type[AnyEvent]) -> None:
+        fields = _available_fields(event_type)
+        field_info = fields.get(param.replace("-", "_"))
+        if field_info is None:
             msg = (
                 f"Event '{event_type.__name__}' has no field '{param}'.\n"
-                f"  Valid fields: {', '.join(valid)}"
+                f"  Valid fields: {', '.join(sorted(fields))}"
             )
             raise ValueError(msg)
+        if _is_string_annotation(field_info.annotation):
+            try:
+                re.compile(str(value))
+            except re.error as e:
+                raise ValueError(f"'{param}': invalid regex {value!r}: {e}") from e
+        elif isinstance(value, str):
+            raise ValueError(f"'{param}' is not a text field, write the value without quotes: {param}={value}")
 
 
-# ---------------------------------------------------------------------------
-# NewWindowMatcher
-# ---------------------------------------------------------------------------
+def _require_bool(param: str, value: Any) -> None:
+    if not isinstance(value, bool):
+        raise ValueError(f"'{param}' must be true or false (without quotes), got {value!r}")
+
+
 class NewWindowMatcher(Matcher):
     """Matches whether a WindowOpenedOrChanged event is for a newly opened window.
 
@@ -126,7 +117,8 @@ class NewWindowMatcher(Matcher):
         is_new = state.get_window_state(window.id).is_new
         return is_new == bool(value)
 
-    def validate_param(self, param: str, event_type: type[AnyEvent]) -> None:
+    def validate_param(self, param: str, value: Any, event_type: type[AnyEvent]) -> None:
+        _require_bool(param, value)
         if event_type != WindowOpenedOrChanged:
             msg = (
                 f"Event '{event_type.__name__}' is not supported for new-window matching.\n"
@@ -134,10 +126,6 @@ class NewWindowMatcher(Matcher):
             )
             raise ValueError(msg)
 
-
-# ---------------------------------------------------------------------------
-# NewProcessMatcher
-# ---------------------------------------------------------------------------
 
 class NewProcessMatcher(Matcher):
     """Matches whether this window's process is new (no other open window shares its PID).
@@ -158,20 +146,16 @@ class NewProcessMatcher(Matcher):
         )
         return pid_exists != bool(value)
 
-    def validate_param(self, param: str, event_type: type[AnyEvent]) -> None:
-        from veniri.veniri_events import VnrWindowOpened
+    def validate_param(self, param: str, value: Any, event_type: type[AnyEvent]) -> None:
+        _require_bool(param, value)
         allowed = (WindowOpenedOrChanged, VnrWindowOpened)
         if not (isinstance(event_type, type) and issubclass(event_type, allowed)):
             names = " or ".join(e.__name__ for e in allowed)
-            raise TypeError(
+            raise ValueError(
                 f"'new-process' is only valid on {names}; "
                 f"got '{event_type.__name__}'",
             )
 
-
-# ---------------------------------------------------------------------------
-# IsFullscreenMatcher
-# ---------------------------------------------------------------------------
 
 class IsFullscreenMatcher(Matcher):
     """Matches whether the event's window is currently fullscreen (per state tracker).
@@ -190,17 +174,43 @@ class IsFullscreenMatcher(Matcher):
             return False
         return ws.is_fullscreen == bool(value)
 
-    def validate_param(self, param: str, event_type: type[AnyEvent]) -> None:
+    def validate_param(self, param: str, value: Any, event_type: type[AnyEvent]) -> None:
+        _require_bool(param, value)
         if "window" not in _available_fields(event_type):
             raise ValueError(
                 f"'is-fullscreen' requires the event to have a 'window' field; "
-                f"'{event_type.__name__}' does not."
+                f"'{event_type.__name__}' does not.",
             )
 
 
-# ---------------------------------------------------------------------------
-# FilterDirective, FilterSet & evaluation
-# ---------------------------------------------------------------------------
+class _WindowOnlyEvent(BaseModel):
+    """Exposes a previous window as 'window' so the other matchers can be reused on it."""
+
+    window: Window
+
+
+class PreviousWindowMatcher(Matcher):
+    """Matches 'previous-<param>' by applying the matcher for <param> to previous_window."""
+
+    def check(self, param: str, value: Any, event: AnyEvent, state: StateTracker) -> bool:
+        previous_window = getattr(event, "previous_window", None)
+        if previous_window is None:
+            return False
+        sub_param = param[len("previous-"):]
+        sub_matcher = _get_matcher(sub_param)
+        proxy = _WindowOnlyEvent(window=previous_window)
+        return sub_matcher.check(sub_param, value, proxy, state)  # type: ignore[arg-type]
+
+    def validate_param(self, param: str, value: Any, event_type: type[AnyEvent]) -> None:
+        if not (hasattr(event_type, "model_fields") and "previous_window" in event_type.model_fields):
+            raise ValueError(
+                f"'previous-*' params require a 'previous_window' field; "
+                f"'{event_type.__name__}' does not have one.",
+            )
+        sub_param = param[len("previous-"):]
+        sub_matcher = _get_matcher(sub_param)
+        sub_matcher.validate_param(sub_param, value, _WindowOnlyEvent)  # type: ignore[arg-type]
+
 
 @dataclass
 class FilterDirective:
@@ -217,7 +227,9 @@ class FilterSet:
 
 def _get_matcher(param: str) -> Matcher:
     """Look up the matcher for a param name (lazy import to avoid circular deps)."""
-    from veniri.rules.registry import DEFAULT_MATCHER, MATCHER_REGISTRY
+    from veniri.rules.registry import DEFAULT_MATCHER, MATCHER_REGISTRY, PREVIOUS_WINDOW_MATCHER
+    if param.startswith("previous-"):
+        return PREVIOUS_WINDOW_MATCHER
     return MATCHER_REGISTRY.get(param, DEFAULT_MATCHER)
 
 
@@ -239,11 +251,14 @@ def evaluate_filter(
     - excludes: OR-combined — if ANY exclude matches, reject
     - matches: OR-combined — if ANY match matches, accept (empty = accept all)
     """
-    if any(_directive_matches(d, event, state) for d in filter_set.excludes):
+    try:
+        if any(_directive_matches(d, event, state) for d in filter_set.excludes):
+            return False
+        return not filter_set.matches or any(_directive_matches(d, event, state) for d in filter_set.matches)
+    except Exception:
+        # An exception would make RxPY drop the rule's subscription for good.
+        logger.exception(f"Filter failed for {type(event).__name__}")
         return False
-    if not filter_set.matches:
-        return True
-    return any(_directive_matches(d, event, state) for d in filter_set.matches)
 
 
 def validate_filter_set(
@@ -252,6 +267,5 @@ def validate_filter_set(
 ) -> None:
     """Validate all params in all directives against the event type at config time."""
     for directive in [*filter_set.matches, *filter_set.excludes]:
-        for param in directive.params:
-            matcher = _get_matcher(param)
-            matcher.validate_param(param, event_type)
+        for param, value in directive.params.items():
+            _get_matcher(param).validate_param(param, value, event_type)

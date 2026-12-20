@@ -1,5 +1,11 @@
 from veniri.rules.actions import Action, ApplyDefaultColumnWidthAction, NiriCmd, RestoreToColumn, SetWindowSize, SpawnSh
-from veniri.rules.filter import IsFullscreenMatcher, NewProcessMatcher, NewWindowMatcher, ParamMatcher
+from veniri.rules.filter import (
+    IsFullscreenMatcher,
+    NewProcessMatcher,
+    NewWindowMatcher,
+    ParamMatcher,
+    PreviousWindowMatcher,
+)
 from veniri.rules.types import Matcher
 
 
@@ -19,3 +25,4 @@ MATCHER_REGISTRY: dict[str, Matcher] = {
 }
 
 DEFAULT_MATCHER: Matcher = ParamMatcher()
+PREVIOUS_WINDOW_MATCHER: Matcher = PreviousWindowMatcher()

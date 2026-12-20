@@ -16,17 +16,12 @@ EVENT_NAME_TO_TYPE: dict[str, type[AnyEvent]] = {
 }
 
 
-# ---------------------------------------------------------------------------
-# Shared resolution helpers  (dict → model instance)
-# ---------------------------------------------------------------------------
-
 def _resolve_event_type(v: Any) -> type[AnyEvent]:
     """Accept a string event name or an already-resolved type."""
     if isinstance(v, str):
         event_type = EVENT_NAME_TO_TYPE.get(v)
         if event_type is None:
-            msg = f"Unknown event '{v}', known: {list(EVENT_NAME_TO_TYPE.keys())}"
-            raise ValueError(msg)
+            raise ValueError(f"Unknown event '{v}', known: {', '.join(EVENT_NAME_TO_TYPE)}")
         return event_type
     return v
 
@@ -37,16 +32,12 @@ def _resolve_action(raw: Any, context: dict[str, Any] | None = None) -> Action:
         return raw
     action_cls = ACTION_REGISTRY.get(raw["name"])
     if action_cls is None:
-        msg = f"Unknown action '{raw['name']}', known: {list(ACTION_REGISTRY.keys())}"
-        raise ValueError(msg)
-    kwargs: dict[str, Any] = {}
+        raise ValueError(f"Unknown action '{raw['name']}', known: {', '.join(ACTION_REGISTRY)}")
     props = raw.get("props", {})
-    if props:
-        if "params" in action_cls.model_fields:
-            kwargs["params"] = props
-        else:
-            kwargs.update(props)
+    kwargs: dict[str, Any] = {"params": props} if "params" in action_cls.model_fields else dict(props)
     args = raw.get("args", [])
+    if len(args) > 1:
+        raise ValueError(f"'{raw['name']}' takes at most one argument, got {len(args)}")
     if args:
         kwargs["cmd"] = args[0]
     if context:
@@ -55,93 +46,51 @@ def _resolve_action(raw: Any, context: dict[str, Any] | None = None) -> Action:
 
 
 def _resolve_filter_directives(v: Any) -> list[FilterDirective]:
-    """Accept a list of dicts (from KDL transformer) or already-resolved FilterDirectives."""
-    if v is None:
-        return []
-    return [FilterDirective(params=item) if isinstance(item, dict) else item for item in v]
+    return [FilterDirective(params=item) if isinstance(item, dict) else item for item in v or []]
 
 
-def _resolve_filter_set(matches: Any, excludes: Any) -> FilterSet:
-    return FilterSet(
-        matches=_resolve_filter_directives(matches),
-        excludes=_resolve_filter_directives(excludes),
-    )
+def _resolve_actions(v: Any, info: ValidationInfo) -> list[Action]:
+    return [_resolve_action(item, info.context) for item in v or []]
 
 
-# ---------------------------------------------------------------------------
-# Reusable validators
-# ---------------------------------------------------------------------------
+def _check_actions_support(actions: list[Action], event_type: type[AnyEvent]) -> None:
+    for action in actions:
+        if not action.supports_event_type(event_type):
+            supported = ", ".join(t.__name__ for t in action.supported_events())
+            raise ValueError(
+                f"Action '{action.name}' does not support event '{event_type.__name__}'. Supported: {supported}",
+            )
 
-def _validate_event_type(v: Any) -> type[AnyEvent]:
-    return _resolve_event_type(v)
-
-
-def _validate_actions(v: Any, info: ValidationInfo) -> list[Action]:
-    context = info.context if info else None
-    return [_resolve_action(item, context) for item in (v or [])]
-
-
-def _validate_filter_directives(v: Any) -> list[FilterDirective]:
-    return _resolve_filter_directives(v)
-
-
-# ---------------------------------------------------------------------------
-# Models
-# ---------------------------------------------------------------------------
 
 class RuleConfig(BaseModel):
+    """An event with filters and actions: a rule, or one step of a sequence."""
+
     event_type: type[NiriEvent | VeniriEvent]
     actions: list[Action]
     filter: FilterSet = FilterSet()
 
-    _validate_event_type = field_validator("event_type", mode="before")(_validate_event_type)
-    _validate_actions = field_validator("actions", mode="before")(_validate_actions)
+    _resolve_event_type = field_validator("event_type", mode="before")(_resolve_event_type)
+    _resolve_actions = field_validator("actions", mode="before")(_resolve_actions)
 
     @model_validator(mode="before")
     @classmethod
     def assemble_filter_set(cls, data: Any) -> Any:
         if isinstance(data, dict) and "filter" not in data:
-            data["filter"] = _resolve_filter_set(
-                data.pop("matches", None),
-                data.pop("excludes", None),
+            data["filter"] = FilterSet(
+                matches=_resolve_filter_directives(data.pop("matches", None)),
+                excludes=_resolve_filter_directives(data.pop("excludes", None)),
             )
         return data
 
     @model_validator(mode="after")
     def validate_rule(self) -> RuleConfig:
-        for action in self.actions:
-            if not action.supports_event_type(self.event_type):
-                supported = [t.__name__ for t in action.supported_events()]
-                raise ValueError(
-                    f"Action '{action.name}' does not support event "
-                    f"'{self.event_type.__name__}'. Supported: {supported}",
-                )
+        _check_actions_support(self.actions, self.event_type)
         validate_filter_set(self.filter, self.event_type)
         return self
 
 
-class SequenceStep(BaseModel):
-    event_type: type[AnyEvent]
-    filter: FilterSet = FilterSet()
-    actions: list[Action]
-
-    _validate_event_type = field_validator("event_type", mode="before")(_validate_event_type)
-    _validate_actions = field_validator("actions", mode="before")(_validate_actions)
-
-    @model_validator(mode="before")
-    @classmethod
-    def assemble_filter_set(cls, data: Any) -> Any:
-        if isinstance(data, dict) and "filter" not in data:
-            data["filter"] = _resolve_filter_set(
-                data.pop("matches", None),
-                data.pop("excludes", None),
-            )
-        return data
-
-    @model_validator(mode="after")
-    def validate_step(self) -> SequenceStep:
-        validate_filter_set(self.filter, self.event_type)
-        return self
+class SequenceStep(RuleConfig):
+    pass
 
 
 class SequenceRuleConfig(BaseModel):
@@ -152,9 +101,17 @@ class SequenceRuleConfig(BaseModel):
     actions: list[Action]
     break_on: list[type[AnyEvent]] = []
 
-    _validate_actions = field_validator("actions", mode="before")(_validate_actions)
+    _resolve_actions = field_validator("actions", mode="before")(_resolve_actions)
 
     @field_validator("break_on", mode="before")
     @classmethod
-    def _validate_break_on(cls, v: Any) -> list[type[AnyEvent]]:
-        return [_resolve_event_type(item) for item in (v or [])]
+    def _resolve_break_on(cls, v: Any) -> list[type[AnyEvent]]:
+        return [_resolve_event_type(item) for item in v or []]
+
+    @model_validator(mode="after")
+    def validate_sequence(self) -> SequenceRuleConfig:
+        if not self.steps:
+            raise ValueError("sequence needs at least one 'on' step")
+        # Final actions receive the event of the last step.
+        _check_actions_support(self.actions, self.steps[-1].event_type)
+        return self

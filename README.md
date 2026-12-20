@@ -25,12 +25,12 @@ See [Rules](docs/Rules.md#veniri-events) for the full list.
 veniri is configured via a `config.kdl` file.
 A full example with all available options is at [docs/config-example.kdl](docs/config-example.kdl).
 
-For details see: [Configuration](docs/Configuration.md), [Features](docs/Features.md).
+For details see [Configuration](docs/Configuration.md).
 **[Examples](docs/Examples.md)**: ready-to-use rule snippets for common use cases.
 
 > _Note: breaking changes are possible until a stable release._
 
-**Example:** 
+**Example:**
 
 ```kdl
 rules {
@@ -44,8 +44,7 @@ sequences {
         on "WindowOpenedOrChanged" { match app_id="firefox"; }
         on "WindowOpenedOrChanged" { match title=r"Bitwarden"; }
         niri-cmd "move-window-to-floating" id="{id}"
-        niri-cmd "set-window-height" id="{id}" change="{'SetFixed': 600}"
-        niri-cmd "set-window-width" id="{id}" change="{'SetFixed': 500}"
+        set-window-size width=500 height=600
     }
 }
 ```
@@ -95,14 +94,39 @@ veniri init     # creates ~/.config/veniri/config.kdl
 veniri          # start the daemon
 ```
 
-Use `--config <path>` to use a different config location.
+Options: `--config <path>` uses a different config file, `--debug` logs every event with all its fields.
+
+The config is reloaded when the file changes. If the new config is invalid, the error is logged and the old one stays active.
+
+### Autostart
+
+With a systemd user service, veniri starts with the session and restarts after an error:
+
+```ini
+# ~/.config/systemd/user/veniri.service
+[Unit]
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/veniri
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target
+```
+
+```sh
+systemctl --user enable --now veniri
+journalctl --user -u veniri -f    # log output
+```
+
+Alternatively, without restart, in niri's config: `spawn-at-startup "veniri"`.
 
 
 ## Built for niri
 
-veniri fills gaps where niri doesn't (yet) offer built-in automation support. 
-As niri evolves, some features may become redundant (and they'll be deprecated and removed in favor of the native implementation). 
-The goal is to complement niri, not shadow it.
+veniri fills gaps where niri has no built-in automation. Features that niri gains natively will be deprecated and removed here.
 
 ### What does the name mean?
 
@@ -113,7 +137,8 @@ or an abbreviation: **V**ersatile **E**vents & **N**ative **I**PC **R**ules **I*
 
 * Config
   * loop detection/warning
-  * Trivia detection (suggest niri configuration if possible)
+  * Point out rules that niri's own window rules could handle
 * CLI tool
+  * List all events and their fields
   * Filtered event-stream output for window-id(s)
   * Event-stream history with timestamps

@@ -13,11 +13,12 @@ from veniri.rules.filter import (
     NewProcessMatcher,
     NewWindowMatcher,
     ParamMatcher,
+    PreviousWindowMatcher,
     _is_string_annotation,
     evaluate_filter,
 )
 from veniri.state_tracker import StateTracker, WindowState
-from veniri.veniri_events import VeniriEvent, VnrWindowChangedMonitor, VnrWindowOpened
+from veniri.veniri_events import VeniriEvent, VnrWindowChangedMonitor, VnrWindowFocused, VnrWindowOpened
 
 
 # ---------------------------------------------------------------------------
@@ -117,22 +118,22 @@ class TestParamMatcherCheck:
 
 class TestParamMatcherValidateParam:
     def test_valid_field(self):
-        M.validate_param("new_output", VnrWindowChangedMonitor)  # no error
+        M.validate_param("new_output", "x", VnrWindowChangedMonitor)  # no error
 
     def test_hyphenated_field(self):
-        M.validate_param("new-output", VnrWindowChangedMonitor)  # no error
+        M.validate_param("new-output", True, VnrWindowChangedMonitor)  # no error
 
     def test_invalid_field_raises(self):
         with pytest.raises(ValueError, match="has no field"):
-            M.validate_param("nonexistent", VnrWindowChangedMonitor)
+            M.validate_param("nonexistent", "x", VnrWindowChangedMonitor)
 
     def test_nested_window_field(self):
         # EventWithWindow has a 'window' field with 'title' on the nested model
-        M.validate_param("title", EventWithWindow)  # no error
+        M.validate_param("title", "x", EventWithWindow)  # no error
 
     def test_nested_invalid_field_raises(self):
         with pytest.raises(ValueError, match="has no field"):
-            M.validate_param("nonexistent", EventWithWindow)
+            M.validate_param("nonexistent", "x", EventWithWindow)
 
 
 # ---------------------------------------------------------------------------
@@ -239,11 +240,11 @@ class TestNewWindowMatcher:
         assert self.M.check("new-window", True, event, state) is False
 
     def test_validate_param_accepts_window_opened(self):
-        self.M.validate_param("new-window", WindowOpenedOrChanged)  # no error
+        self.M.validate_param("new-window", True, WindowOpenedOrChanged)  # no error
 
     def test_validate_param_rejects_event_without_window(self):
         with pytest.raises(ValueError, match="not supported"):
-            self.M.validate_param("new-window", FlatEvent)
+            self.M.validate_param("new-window", True, FlatEvent)
 
 
 # ---------------------------------------------------------------------------
@@ -301,20 +302,78 @@ class TestNewProcessMatcher:
         assert self.M.check("new-process", True, event, state) is False
 
     def test_validate_param_accepts_window_opened_or_changed(self):
-        self.M.validate_param("new-process", WindowOpenedOrChanged)  # no error
+        self.M.validate_param("new-process", True, WindowOpenedOrChanged)  # no error
 
     def test_validate_param_accepts_vnr_window_opened(self):
-        self.M.validate_param("new-process", VnrWindowOpened)  # no error
+        self.M.validate_param("new-process", True, VnrWindowOpened)  # no error
 
     def test_validate_param_rejects_event_without_window(self):
-        with pytest.raises(TypeError, match="only valid on"):
-            self.M.validate_param("new-process", FlatEvent)
+        with pytest.raises(ValueError, match="only valid on"):
+            self.M.validate_param("new-process", True, FlatEvent)
 
     def test_validate_param_rejects_window_event_not_on_allowlist(self):
         """Events with a window field that are not on the allowlist are also rejected."""
         from veniri.veniri_events import VnrWindowFocused
-        with pytest.raises(TypeError, match="only valid on"):
-            self.M.validate_param("new-process", VnrWindowFocused)
+        with pytest.raises(ValueError, match="only valid on"):
+            self.M.validate_param("new-process", True, VnrWindowFocused)
+
+
+# ---------------------------------------------------------------------------
+# PreviousWindowMatcher
+# ---------------------------------------------------------------------------
+
+class TestPreviousWindowMatcher:
+    M = PreviousWindowMatcher()
+
+    def _focused_event(self, prev_window):
+        return VnrWindowFocused(window=make_window(window_id=99), output="DP-1", previous_window=prev_window)
+
+    def test_previous_app_id_exact_match(self):
+        prev = make_window(window_id=2, app_id="firefox")
+        assert self.M.check("previous-app-id", "firefox", self._focused_event(prev), STATE) is True
+
+    def test_previous_app_id_regex_match(self):
+        prev = make_window(window_id=2, app_id="org.gnome.Nautilus")
+        assert self.M.check("previous-app-id", "gnome", self._focused_event(prev), STATE) is True
+
+    def test_previous_app_id_no_match(self):
+        prev = make_window(window_id=2, app_id="chromium")
+        assert self.M.check("previous-app-id", "^firefox$", self._focused_event(prev), STATE) is False
+
+    def test_previous_title_regex(self):
+        prev = make_window(window_id=2, title="YouTube — Mozilla Firefox")
+        assert self.M.check("previous-title", "YouTube", self._focused_event(prev), STATE) is True
+
+    def test_returns_false_when_previous_window_is_none(self):
+        event = VnrWindowFocused(window=make_window(window_id=99), output="DP-1", previous_window=None)
+        assert self.M.check("previous-app-id", "firefox", event, STATE) is False
+
+    def test_previous_is_fullscreen_true(self):
+        prev = make_window(window_id=2)
+        state = StateTracker()
+        state._window_states[2] = WindowState(output_name="DP-1", is_fullscreen=True)
+        assert self.M.check("previous-is-fullscreen", True, self._focused_event(prev), state) is True
+
+    def test_previous_is_fullscreen_false_when_not_fullscreen(self):
+        prev = make_window(window_id=2)
+        state = StateTracker()
+        state._window_states[2] = WindowState(output_name="DP-1", is_fullscreen=False)
+        assert self.M.check("previous-is-fullscreen", True, self._focused_event(prev), state) is False
+
+    def test_previous_is_fullscreen_state_not_tracked_returns_false(self):
+        prev = make_window(window_id=2)
+        assert self.M.check("previous-is-fullscreen", True, self._focused_event(prev), STATE) is False
+
+    def test_validate_param_accepts_vnr_window_focused(self):
+        self.M.validate_param("previous-app-id", "x", VnrWindowFocused)  # no error
+
+    def test_validate_param_rejects_event_without_previous_window(self):
+        with pytest.raises(ValueError, match="previous_window"):
+            self.M.validate_param("previous-app-id", "x", VnrWindowChangedMonitor)
+
+    def test_validate_param_rejects_invalid_window_field(self):
+        with pytest.raises(ValueError, match="has no field"):
+            self.M.validate_param("previous-nonexistent-field", "x", VnrWindowFocused)
 
 
 # ---------------------------------------------------------------------------

@@ -2,10 +2,10 @@
 
 from unittest.mock import MagicMock, patch
 
-import pytest
 from conftest import make_window
 
 from veniri.eventstream.event_enricher import (
+    EventEnricher,
     detect_column_departures,
     detect_column_formations,
     detect_fullscreen_switch,
@@ -20,6 +20,7 @@ from veniri.veniri_events import (
     VnrWindowChangedMonitor,
     VnrWindowExpelledFromColumnStack,
     VnrWindowExpelledToFullscreen,
+    VnrWindowFocused,
     VnrWindowFullscreenClosed,
     VnrWindowFullscreenOpened,
 )
@@ -199,7 +200,7 @@ class TestDetectFullscreenSwitch:
         state.init_window(make_window(window_id=1))
         event = _layout_changed(1, (1920, 1080))
 
-        assert detect_fullscreen_switch(state, event) is None
+        assert detect_fullscreen_switch(state, event) == []
 
     def test_returns_none_without_active_output(self):
         win = make_window()
@@ -209,7 +210,7 @@ class TestDetectFullscreenSwitch:
         state.init_window(win)
         event = _layout_changed(win.id, (1920, 1080))
 
-        assert detect_fullscreen_switch(state, event) is None
+        assert detect_fullscreen_switch(state, event) == []
 
     def test_returns_none_without_logical_output(self):
         win = make_window()
@@ -223,7 +224,7 @@ class TestDetectFullscreenSwitch:
         state.init_window(win)
         event = _layout_changed(win.id, (1920, 1080))
 
-        assert detect_fullscreen_switch(state, event) is None
+        assert detect_fullscreen_switch(state, event) == []
 
     def test_detects_fullscreen_opened(self):
         win = make_window()
@@ -234,7 +235,7 @@ class TestDetectFullscreenSwitch:
         state.init_window(win)
         event = _layout_changed(win.id, (1920, 1080))
 
-        result = detect_fullscreen_switch(state, event)
+        [result] = detect_fullscreen_switch(state, event)
         assert isinstance(result, VnrWindowFullscreenOpened)
         assert result.window is win
         assert result.output == "DP-1"
@@ -262,7 +263,7 @@ class TestDetectFullscreenSwitch:
         # Window now smaller than output
         event = _layout_changed(win.id, (800, 600))
 
-        result = detect_fullscreen_switch(state, event)
+        [result] = detect_fullscreen_switch(state, event)
         assert isinstance(result, VnrWindowFullscreenClosed)
         assert result.window is win
         assert result.output == "DP-1"
@@ -290,7 +291,7 @@ class TestDetectFullscreenSwitch:
         state.init_window(win)
         event = _layout_changed(win.id, (800, 600))
 
-        assert detect_fullscreen_switch(state, event) is None
+        assert detect_fullscreen_switch(state, event) == []
 
     def test_returns_none_when_layout_not_for_active_window(self):
         """Layout change is for a different window."""
@@ -302,22 +303,7 @@ class TestDetectFullscreenSwitch:
         state.init_window(win)
         event = _layout_changed(99, (1920, 1080))
 
-        assert detect_fullscreen_switch(state, event) is None
-
-    @pytest.mark.xfail(reason="Detection logic commented out due to bug — see TODO in event_enricher.py:206")
-    def test_fullscreen_close_on_empty_changes(self):
-        """Was fullscreen, no layout in changes — should detect close."""
-        win = make_window()
-        state = StateTracker()
-        state.active_window = win
-        state.active_output_name = "DP-1"
-        state.outputs = [_output("DP-1", 1920, 1080)]
-        state.init_window(win)
-        state.update_window_fullscreen(win.id, is_fullscreen=True)
-        event = _layout_changed_empty()
-
-        result = detect_fullscreen_switch(state, event)
-        assert isinstance(result, VnrWindowFullscreenClosed)
+        assert detect_fullscreen_switch(state, event) == []
 
     def test_no_event_on_empty_changes_when_not_fullscreen(self):
         win = make_window()
@@ -328,7 +314,7 @@ class TestDetectFullscreenSwitch:
         state.init_window(win)
         event = _layout_changed_empty()
 
-        assert detect_fullscreen_switch(state, event) is None
+        assert detect_fullscreen_switch(state, event) == []
 
 
 # ===========================================================================
@@ -754,6 +740,8 @@ class TestRestoreToColumn:
         state = StateTracker()
         state.active_window = win
         state.init_window(win)
+        state.init_window(make_window(window_id=20))
+        state.init_window(make_window(window_id=30))
         state.get_window_state(10).previous_column_members = [20, 30]
         state.get_window_state(10).previous_column_position = 2
         niri = MagicMock()
@@ -776,6 +764,8 @@ class TestRestoreToColumn:
         state = StateTracker()
         state.active_window = win
         state.init_window(win)
+        state.init_window(make_window(window_id=20))
+        state.init_window(make_window(window_id=30))
         state.get_window_state(10).previous_column_members = [20, 30]
         state.get_window_state(10).previous_column_position = 0
         niri = MagicMock()
@@ -800,6 +790,8 @@ class TestRestoreToColumn:
         state = StateTracker()
         state.active_window = win
         state.init_window(win)
+        state.init_window(make_window(window_id=20))
+        state.init_window(make_window(window_id=30))
         state.get_window_state(10).previous_column_members = [20, 30]
         state.get_window_state(10).previous_column_position = 1
         niri = MagicMock()
@@ -823,6 +815,8 @@ class TestRestoreToColumn:
         state = StateTracker()
         state.active_window = other_win  # different window is active
         state.init_window(win)
+        state.init_window(make_window(window_id=20))
+        state.init_window(make_window(window_id=30))
         state.get_window_state(10).previous_column_members = [20, 30]
         niri = MagicMock()
 
@@ -849,3 +843,70 @@ class TestRestoreToColumn:
         action.execute(event, niri, state)
 
         niri.action.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# VnrWindowFocused.previous_window populated by _on_focus_changed
+# ---------------------------------------------------------------------------
+
+class TestFocusChangedPreviousWindow:
+    """_on_focus_changed must include the previously focused window in VnrWindowFocused."""
+
+    def _make_enricher(self, state, niri):
+        from reactivex import Subject
+        events = Subject()
+        return EventEnricher(niri=niri, events=events, state=state), events
+
+    def _make_niri_mock(self, focused_window, output_name="DP-1"):
+        niri = MagicMock()
+        niri.get_focused_window.return_value = focused_window
+        output = MagicMock()
+        output.name = output_name
+        niri.get_focused_output.return_value = output
+        return niri
+
+    def _fire_focus_changed(self, events, window_id):
+        from niripy.events import WindowFocusChanged
+        events.on_next(WindowFocusChanged(id=window_id))
+
+    def test_previous_window_is_set_when_window_was_focused_before(self):
+        old_win = make_window(window_id=1, app_id="old-app")
+        new_win = make_window(window_id=2, app_id="new-app")
+
+        state = StateTracker()
+        state.active_window = old_win
+        state.init_window(old_win)
+        state.init_window(new_win)
+
+        niri = self._make_niri_mock(new_win)
+        enricher, events = self._make_enricher(state, niri)
+
+        emitted: list[VnrWindowFocused] = []
+        events.subscribe(lambda e: emitted.append(e) if isinstance(e, VnrWindowFocused) else None)
+
+        self._fire_focus_changed(events, window_id=new_win.id)
+        enricher.dispose()
+
+        assert len(emitted) == 1
+        assert emitted[0].window.id == new_win.id
+        assert emitted[0].previous_window is not None
+        assert emitted[0].previous_window.id == old_win.id
+
+    def test_previous_window_is_none_when_no_window_was_focused(self):
+        new_win = make_window(window_id=2, app_id="new-app")
+
+        state = StateTracker()
+        state.active_window = None
+        state.init_window(new_win)
+
+        niri = self._make_niri_mock(new_win)
+        enricher, events = self._make_enricher(state, niri)
+
+        emitted: list[VnrWindowFocused] = []
+        events.subscribe(lambda e: emitted.append(e) if isinstance(e, VnrWindowFocused) else None)
+
+        self._fire_focus_changed(events, window_id=new_win.id)
+        enricher.dispose()
+
+        assert len(emitted) == 1
+        assert emitted[0].previous_window is None

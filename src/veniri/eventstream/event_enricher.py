@@ -1,13 +1,12 @@
-"""Event enricher: derives VeniriEvents from niri events + state.
-
-Subscribes to the shared event bus and re-emits enriched events.
-Detection functions are pure logic (no niri IPC).
-"""
+"""Event enricher: derives VeniriEvents from niri events + state."""
 import logging
 import time
+from collections.abc import Callable
+from typing import Any
 
 from niripy import Instance
 from niripy.events import (
+    ConfigLoaded,
     WindowClosed,
     WindowFocusChanged,
     WindowLayoutsChanged,
@@ -16,12 +15,13 @@ from niripy.events import (
     WorkspaceActivated,
     WorkspacesChanged,
 )
+from niripy.models import WindowLayout
 from reactivex import Subject
-from reactivex import operators as ops
 
-from veniri.eventstream.functions import of_type
 from veniri.state_tracker import ColumnChangeKind, StateTracker
 from veniri.veniri_events import (
+    AnyEvent,
+    VeniriEvent,
     VnrColumnStackFormed,
     VnrWindowChangedMonitor,
     VnrWindowExpelledFromColumnStack,
@@ -35,168 +35,92 @@ from veniri.veniri_events import (
 
 logger = logging.getLogger(__name__)
 
+Emit = Callable[[VeniriEvent], None]
+
 
 class EventEnricher:
-    def __init__(self, niri: Instance, events: Subject, state: StateTracker):
-        self.niri = niri
-        self.events = events
-        self.state = state
-        self._subscriptions: list = []
+    """Updates the state for each niri event and emits the derived events.
 
-        self._setup_state_pipelines()
-        self._setup_enrichment_pipelines()
+    emit defaults to publishing on the event bus right away. EventProcessor passes a queue
+    instead, so that derived events reach the rules after the niri event that caused them.
+    """
+
+    def __init__(self, niri: Instance, events: Subject, state: StateTracker, emit: Emit | None = None):
+        self.niri = niri
+        self.state = state
+        self._emit: Emit = emit or events.on_next
+        self._correlate = make_column_fullscreen_correlator(state)
+        self._pending_departure: Any = None
+
+        # Steps run in the listed order.
+        detect = self._detect
+        self._steps: dict[type[AnyEvent], list[Callable[[Any], None]]] = {
+            ConfigLoaded: [self._refresh_outputs],
+            WorkspacesChanged: [self._refresh_outputs, lambda e: state.update_workspaces(e.workspaces)],
+            WorkspaceActivated: [self._on_workspace_activated],
+            WindowsChanged: [state.update_windows],
+            WindowFocusChanged: [detect(detect_focus_changed)],
+            WindowOpenedOrChanged: [
+                state.update_windows,
+                detect(detect_window_opened),
+                detect(detect_window_focused),
+                # Compares against the old output's size, so it has to run before the monitor switch.
+                detect(detect_fullscreen_switch),
+                detect(detect_monitor_switch),
+                # Departures update the positions that formations read.
+                detect(detect_column_departures),
+                detect(detect_column_formations),
+            ],
+            WindowLayoutsChanged: [
+                detect(detect_column_departures),
+                detect(detect_column_formations),
+                detect(detect_fullscreen_switch),
+            ],
+            WindowClosed: [detect(detect_fullscreen_window_closed), state.update_windows],
+        }
+        self._subscription = events.subscribe(on_next=self._handle)
 
     def dispose(self) -> None:
-        for sub in self._subscriptions:
-            sub.dispose()
-        self._subscriptions.clear()
+        self._subscription.dispose()
 
-    # --- State tracking pipelines ---
+    def _handle(self, event: AnyEvent) -> None:
+        for step in self._steps.get(type(event), []):
+            try:
+                step(event)
+            except Exception:
+                logger.exception(f"Error while processing {type(event).__name__}")
 
-    def _sub(self, observable, **kwargs):
-        self._subscriptions.append(observable.subscribe(**kwargs))
+    def _detect(self, func: Callable[[StateTracker, Any], Any]) -> Callable[[Any], None]:
+        def step(event: Any) -> None:
+            result = func(self.state, event)
+            for derived in result if isinstance(result, list) else [result]:
+                if derived is not None:
+                    self._publish(derived)
 
-    def _setup_state_pipelines(self) -> None:
-        self._sub(
-            self.events.pipe(
-                of_type(WorkspacesChanged),
-                ops.map(lambda e: self.state.update_workspaces(e.workspaces)),
-            ),
-            on_next=lambda ws_ids: logger.debug(f"state updated for workspaces: {ws_ids}"),
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
+        return step
 
-        self._sub(
-            self.events.pipe(
-                of_type(WindowsChanged, WindowOpenedOrChanged, WindowClosed),
-                ops.map(self.state.update_windows),
-            ),
-            on_next=lambda window_ids: logger.debug(f"state updated for windows: {window_ids}"),
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
+    def _publish(self, event: VeniriEvent) -> None:
+        self._emit(event)
+        if isinstance(event, VnrWindowExpelledFromColumnStack | VnrWindowFullscreenOpened):
+            self._pending_departure = self._correlate(self._pending_departure, event)
+            if isinstance(self._pending_departure, VnrWindowExpelledToFullscreen):
+                self._emit(self._pending_departure)
 
-        self._sub(
-            self.events.pipe(
-                of_type(WindowFocusChanged),
-                ops.map(self._on_focus_changed),
-            ),
-            on_next=lambda window_id: logger.debug(f"Active window: id={window_id}"),
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
+    def _refresh_outputs(self, _event: ConfigLoaded | WorkspacesChanged) -> None:
+        """niri has no output event; monitors and their sizes change along with these events."""
+        self.state.outputs = self.niri.get_outputs()
 
-        self._sub(
-            self.events.pipe(
-                of_type(WorkspaceActivated),
-                ops.map(self._on_workspace_activated),
-            ),
-            on_next=lambda output_name: logger.info(f"Active monitor: {output_name}"),
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
-
-    # --- Event enrichment pipelines ---
-
-    def _setup_enrichment_pipelines(self) -> None:
-        self._sub(
-            self.events.pipe(
-                of_type(WindowOpenedOrChanged),
-                ops.map(lambda e: detect_window_opened(self.state, e)),
-                ops.filter(lambda e: e is not None),
-            ),
-            on_next=self.events.on_next,
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
-
-        self._sub(
-            self.events.pipe(
-                of_type(WindowOpenedOrChanged),
-                ops.map(lambda e: detect_window_focused(self.state, e)),
-                ops.filter(lambda e: e is not None),
-            ),
-            on_next=self.events.on_next,
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
-
-        self._sub(
-            self.events.pipe(
-                of_type(WindowOpenedOrChanged),
-                ops.map(lambda e: detect_monitor_switch(self.state, e)),
-                ops.filter(lambda e: e is not None),
-            ),
-            on_next=self.events.on_next,
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
-
-        self._sub(
-            self.events.pipe(
-                of_type(WindowLayoutsChanged),
-                ops.map(lambda e: detect_fullscreen_switch(self.state, e)),
-                ops.filter(lambda e: e is not None),
-            ),
-            on_next=self.events.on_next,
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
-
-        # INVARIANT: Subscription order matters here. RxPY's Subject dispatches
-        # on_next synchronously in registration order. Departures must run before
-        # formations because departures update scrolling positions that formations read.
-        self._sub(
-            self.events.pipe(
-                of_type(WindowLayoutsChanged),
-                ops.map(lambda e: detect_column_departures(self.state, e)),
-                ops.filter(lambda e: e is not None),
-            ),
-            on_next=self.events.on_next,
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
-
-        self._sub(
-            self.events.pipe(
-                of_type(WindowLayoutsChanged),
-                ops.map(lambda e: detect_column_formations(self.state, e)),
-                ops.filter(lambda e: e is not None),
-            ),
-            on_next=self.events.on_next,
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
-
-        # Correlate departure + fullscreen for the same window
-        self._sub(
-            self.events.pipe(
-                of_type(VnrWindowExpelledFromColumnStack, VnrWindowFullscreenOpened),
-                ops.scan(make_column_fullscreen_correlator(self.state), seed=None),
-                ops.filter(lambda e: isinstance(e, VnrWindowExpelledToFullscreen)),
-            ),
-            on_next=self.events.on_next,
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        )
-
-    # --- Niri IPC callbacks ---
-
-    def _on_focus_changed(self, event: WindowFocusChanged) -> int | None:
-        try:
-            if event.id is not None:
-                window = self.niri.get_focused_window()
-                output = self.niri.get_focused_output()
-                self.state.track_focused_window(window, output.name)
-                self.events.on_next(VnrWindowFocused(window=window, output=output.name))
-                return event.id
-            self.state.active_window = None
-        except Exception as e:  # noqa: BLE001
-            logger.error(f"Error tracking window: {e}")
-        return event.id
-
-    def _on_workspace_activated(self, event: WorkspaceActivated) -> str:
-        try:
-            output = self.niri.get_focused_output()
-            return self.state.track_focused_output(output.name)
-        except Exception as e:  # noqa: BLE001
-            logger.error(f"Error tracking monitor: {e}")
-        return "unknown"
+    def _on_workspace_activated(self, event: WorkspaceActivated) -> None:
+        workspace = self.state.workspaces.get(event.id)
+        if event.focused and workspace is not None and workspace.output_name is not None:
+            self.state.active_output_name = workspace.output_name
 
 
-# ---------------------------------------------------------------------------
-# Pure detection functions (no IPC, no side effects beyond state updates)
-# ---------------------------------------------------------------------------
+def _layout_changes(event: WindowLayoutsChanged | WindowOpenedOrChanged) -> list[tuple[int, WindowLayout]]:
+    """niri does not repeat a layout in WindowLayoutsChanged if WindowOpenedOrChanged already carried it."""
+    if isinstance(event, WindowOpenedOrChanged):
+        return [(event.window.id, event.window.layout)]
+    return event.changes
 
 
 def detect_window_opened(
@@ -211,24 +135,35 @@ def detect_window_opened(
     return None
 
 
+def detect_focus_changed(state: StateTracker, event: WindowFocusChanged) -> VnrWindowFocused | None:
+    if event.id is None:
+        state.set_active_window(None)
+        return None
+    if event.id not in state.windows:
+        logger.warning(f"Focused window {event.id} is unknown, skipping")
+        return None
+    return _focus_window(state, event.id)
+
+
 def detect_window_focused(
     state: StateTracker, event: WindowOpenedOrChanged,
 ) -> VnrWindowFocused | None:
-    """Emit VnrWindowFocused when a new window opens already focused.
+    """Emit VnrWindowFocused when focus arrives embedded in WindowOpenedOrChanged.
 
-    niri does not fire WindowFocusChanged for newly opened windows;
-    the focus info is embedded in the WindowOpenedOrChanged event instead.
+    niri does not send WindowFocusChanged in that case, e.g. for windows that open focused.
     """
-    window = event.window
-    if not window.is_focused:
+    return _focus_window(state, event.window.id) if event.window.is_focused else None
+
+
+def _focus_window(state: StateTracker, window_id: int) -> VnrWindowFocused | None:
+    previous = state.active_window
+    if previous is not None and previous.id == window_id:
         return None
-    try:
-        if not state.get_window_state(window.id).is_new:
-            return None
-    except KeyError:
+    window = state.set_active_window(window_id)
+    if window is None:
         return None
-    output = state.get_window_state(window.id).output_name or ""
-    return VnrWindowFocused(window=window, output=output)
+    output = state.get_window_state(window_id).output_name or state.active_output_name or ""
+    return VnrWindowFocused(window=window, output=output, previous_window=previous)
 
 
 def detect_monitor_switch(
@@ -253,56 +188,50 @@ def detect_monitor_switch(
 
 
 def detect_fullscreen_switch(
-    state: StateTracker, event: WindowLayoutsChanged,
-) -> VnrWindowFullscreenOpened | VnrWindowFullscreenClosed | None:
-    """Detect if any window entered or left fullscreen."""
-
-    for window_id, layout in event.changes:
+    state: StateTracker, event: WindowLayoutsChanged | WindowOpenedOrChanged,
+) -> list[VnrWindowFullscreenOpened | VnrWindowFullscreenClosed]:
+    """Detect windows that entered or left fullscreen."""
+    results: list[VnrWindowFullscreenOpened | VnrWindowFullscreenClosed] = []
+    for window_id, layout in _layout_changes(event):
         window = state.windows.get(window_id)
         if window is None:
             logger.warning(f"Window {window_id} not available, skipping")
             continue
-        ws = state.get_window_state(window_id)
-        output = state.get_output(ws.output_name)
-        # Fall back to active_output_name for the focused window when output is not yet tracked
-        if output is None and state.active_window and state.active_window.id == window_id:
-            output = state.get_output(state.active_output_name)
-        if output is None or output.logical is None:
+        is_fullscreen = state.fills_output(window_id, layout)
+        output = state.get_window_output(window_id)
+        if is_fullscreen is None or output is None or is_fullscreen == state.get_window_state(window_id).is_fullscreen:
             continue
+        state.update_window_fullscreen(window_id, is_fullscreen=is_fullscreen)
+        event_type = VnrWindowFullscreenOpened if is_fullscreen else VnrWindowFullscreenClosed
+        results.append(event_type(window=window, output=output.name))
+    return results
 
-        output_size = (output.logical.width, output.logical.height)
-        was_fullscreen = ws.is_fullscreen
 
-        if layout.window_size == output_size and not was_fullscreen:
-            state.update_window_fullscreen(window_id, is_fullscreen=True)
-            return VnrWindowFullscreenOpened(window=window, output=output.name)
-
-        if was_fullscreen and layout.window_size != output_size:
-            state.update_window_fullscreen(window_id, is_fullscreen=False)
-            return VnrWindowFullscreenClosed(window=window, output=output.name)
-
-    # A fullscreen window absent from the layout changes has left fullscreen.
-    # TODO: Activating triggers a VnrWindowFullscreenClosed for the active window, which just left the column stack!??!
-    #  -> results in a bug for sequences
-    # changed_ids = {window_id for window_id, _ in event.changes}
-    # if state.active_window and state.active_window.id not in changed_ids:
-    #    win_id = state.active_window.id
-    #    if win_id in state._window_states and state.get_window_state(win_id).is_fullscreen:
-    #        state.update_window_fullscreen(win_id, is_fullscreen=False)
-    #        output_name = state.get_window_state(win_id).output_name or state.active_output_name or ""
-    #        return VnrWindowFullscreenClosed(window=state.active_window, output=output_name)
-
-    return None
+def detect_fullscreen_window_closed(state: StateTracker, event: WindowClosed) -> VnrWindowFullscreenClosed | None:
+    """A window that closes while fullscreen also leaves fullscreen. Must run before the window is removed."""
+    if event.id not in state.windows:
+        return None
+    ws = state.get_window_state(event.id)
+    if not ws.is_fullscreen:
+        return None
+    return VnrWindowFullscreenClosed(window=state.get_window(event.id), output=ws.output_name or "")
 
 
 def detect_column_departures(
-    state: StateTracker, event: WindowLayoutsChanged,
+    state: StateTracker, event: WindowLayoutsChanged | WindowOpenedOrChanged,
 ) -> VnrWindowExpelledFromColumnStack | None:
     """Detect a window that separated from its column stack.
 
-    Also updates scrolling positions — must run before detect_column_formations.
+    Also updates scrolling positions, so it must run before detect_column_formations.
     """
-    changes = state.process_position_changes(event.changes)
+    if isinstance(event, WindowOpenedOrChanged):
+        position = event.window.layout.pos_in_scrolling_layout
+        if position is not None:
+            # The neighbours' new positions follow in WindowLayoutsChanged, comparing now would be premature.
+            state.set_scrolling_position(event.window.id, position)
+            return None
+
+    changes = state.process_position_changes(_layout_changes(event))
     departures = [c for c in changes if c.kind == ColumnChangeKind.DEPARTED]
 
     if not departures:
@@ -354,17 +283,14 @@ def make_column_fullscreen_correlator(state: StateTracker, max_delay: float = 0.
 
 
 def detect_column_formations(
-    state: StateTracker, event: WindowLayoutsChanged,
+    state: StateTracker, _event: WindowLayoutsChanged | WindowOpenedOrChanged,
 ) -> VnrColumnStackFormed | None:
-    """Detect new column stacks (2+ windows in one column).
-
-    Reads already-updated positions — must run after detect_column_departures.
-    """
-    result = state.find_new_stacks(event.changes)
-    if result is None:
+    """Detect a new or grown column stack. Must run after detect_column_departures."""
+    stack = state.find_new_stack()
+    if stack is None:
         return None
 
-    _ws_id, col_x, members = result
+    col_x, members = stack
     state.mark_column_stack(members)
     windows = [state.get_window(wid) for wid in members]
     output = state.get_window_state(members[0]).output_name or ""

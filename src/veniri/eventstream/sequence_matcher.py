@@ -1,9 +1,7 @@
-"""Unified sequence matcher for strict and loose sequences.
+"""Matches multi-event patterns with a scan-based state machine.
 
-Both modes use the same scan-based state machine. The only behavioral
-difference: on a non-matching event of a relevant type, strict mode
-(strict=true) resets to step 0, while the default mode keeps its
-position and ignores irrelevant events between steps.
+strict=true resets when a relevant event does not match the next step. The default mode
+ignores such events and keeps its position.
 """
 import logging
 import uuid
@@ -79,13 +77,19 @@ def make_sequence_reducer(
 
         # Ignore events that aren't part of any step
         if not isinstance(event, relevant_types):
-            return _unchanged(seq)
+            return seq
 
         current_step = rule.steps[seq.step_index]
 
-        # Does the event match the current step?
+        if not _matches_step(event, current_step, state) and seq.step_index > 0:
+            # Without a reset here, an early false start would block or time out the real sequence.
+            restart = seq.step_index == 1 and rule.within_seconds is not None
+            if rule.strict or (restart and _matches_step(event, rule.steps[0], state)):
+                logger.debug(f"sequence reset rule={rule_label} id={seq.sequence_id} event={type(event).__name__}")
+                seq = SequenceState()
+                current_step = rule.steps[0]
+
         if _matches_step(event, current_step, state):
-            # Fire step actions immediately
             for action in current_step.actions:
                 try:
                     action.execute(event, niri, state)
@@ -112,18 +116,11 @@ def make_sequence_reducer(
 
             logger.info(
                 f"sequence step matched rule={rule_label} id={seq.sequence_id} "
-                f"step={next_index + 1}/{len(rule.steps)} event={type(event).__name__}",
+                f"step={next_index}/{len(rule.steps)} event={type(event).__name__}",
             )
             return SequenceState(step_index=next_index, start_time=start, sequence_id=seq.sequence_id)
 
-        # Non-matching event of a relevant type
-        if rule.strict:
-            logger.debug(
-                f"sequence reset (strict) rule={rule_label} id={seq.sequence_id} "
-                f"event={type(event).__name__}",
-            )
-            return SequenceState()      # strict: reset with new id
-        return _unchanged(seq)          # default: keep position
+        return seq
 
     return reducer
 
@@ -133,8 +130,3 @@ def _matches_step(event: AnyEvent, step, state: StateTracker) -> bool:
     if not isinstance(event, step.event_type):
         return False
     return evaluate_filter(event, step.filter, state)
-
-
-def _unchanged(seq: SequenceState) -> SequenceState:
-    """Return the state unchanged (never completed)."""
-    return seq

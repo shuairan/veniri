@@ -29,6 +29,7 @@ class VnrWindowOpened(VeniriEvent):
 class VnrWindowFocused(VeniriEvent):
     window: Window
     output: str
+    previous_window: Window | None = None
 
 
 class VnrWindowChangedMonitor(VeniriEvent):

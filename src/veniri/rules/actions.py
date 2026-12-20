@@ -1,12 +1,14 @@
 import json
 import logging
+import os
+import re
 import subprocess  # noqa: S404
 from typing import Any
 
 from niripy import Instance
 from niripy.events import NiriEvent
 from niripy.instances import ActionCmd
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from veniri.config.output_config import OutputsConfig
 from veniri.rules.types import Action
@@ -15,6 +17,25 @@ from veniri.veniri_events import AnyEvent, VeniriEvent, VnrWindowChangedMonitor,
 
 
 logger = logging.getLogger(__name__)
+
+
+_PLACEHOLDER = re.compile(r"\{([\w-]+)\}")
+
+
+def _resolve_placeholder(event: BaseModel, value: Any) -> Any:
+    """Replace a value that consists of a single {field} placeholder with the event's field."""
+    match = _PLACEHOLDER.fullmatch(value) if isinstance(value, str) else None
+    return value if match is None else _get_attr(event, match[1].replace("-", "_"))
+
+
+def _get_attr(event: BaseModel, attr: str) -> Any:
+    if attr in type(event).model_fields:
+        return getattr(event, attr)
+    for field_name in type(event).model_fields:
+        nested = getattr(event, field_name)
+        if isinstance(nested, BaseModel) and attr in type(nested).model_fields:
+            return getattr(nested, attr)
+    raise AttributeError(f"'{attr}' not found in event '{type(event).__name__}'")
 
 
 class ApplyDefaultColumnWidthAction(Action):
@@ -33,12 +54,16 @@ class ApplyDefaultColumnWidthAction(Action):
         if output_config is None:
             return
         size_change = {"SetProportion": output_config.default_column_width * 100}
-        niri.action("set-column-width", change=size_change)
+        # By id: the moved window is not necessarily the focused one.
+        niri.action("set-window-width", id=event.window.id, change=size_change)
 
 
 class NiriCmd(Action):
     cmd: ActionCmd
-    params: dict[str, str] = {}
+    params: dict[str, Any] = {}
+
+    def __str__(self) -> str:
+        return " ".join([f"niri-cmd {self.cmd}", *(f"{k}={v}" for k, v in self.params.items())])
 
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (NiriEvent, VeniriEvent)
@@ -48,27 +73,15 @@ class NiriCmd(Action):
         niri.action(self.cmd, **params)
 
     @staticmethod
-    def resolve_params(event: BaseModel, params: dict[str, str]) -> dict[str, Any]:
+    def resolve_params(event: BaseModel, params: dict[str, Any]) -> dict[str, Any]:
         resolved = {}
-        for key, template in params.items():
-            if key == "change":
-                resolved[key] = json.loads(template.replace("'", '"'))
-            elif template.startswith("{") and template.endswith("}"):
-                attr = template[1:-1].replace("-", "_")
-                resolved[key] = NiriCmd._get_attr(event, attr)
+        for key, value in params.items():
+            if isinstance(value, str) and value.startswith("{") and not _PLACEHOLDER.fullmatch(value):
+                resolved_value = json.loads(value.replace("'", '"'))
             else:
-                resolved[key] = template
+                resolved_value = _resolve_placeholder(event, value)
+            resolved[key.replace("-", "_")] = resolved_value
         return resolved
-
-    @staticmethod
-    def _get_attr(event: BaseModel, attr: str) -> Any:
-        if hasattr(event, attr):
-            return getattr(event, attr)
-        for field_name in type(event).model_fields:
-            nested = getattr(event, field_name)
-            if isinstance(nested, BaseModel) and hasattr(nested, attr):
-                return getattr(nested, attr)
-        raise AttributeError(f"'{attr}' not found in event '{type(event).__name__}'")
 
 
 def _parse_size_change(value: int | str) -> dict[str, int]:
@@ -88,37 +101,80 @@ def _parse_size_change(value: int | str) -> dict[str, int]:
 
 
 class SetWindowSize(Action):
+    """Resizes the event's window, or the focused window if the event has none. id overrides the target."""
+
+    id: int | str | None = None
     width: int | str | None = None
     height: int | str | None = None
+
+    def __str__(self) -> str:
+        return f"set-window-size width={self.width} height={self.height}"
+
+    @field_validator("width", "height")
+    @classmethod
+    def _validate_size(cls, v: int | str | None) -> int | str | None:
+        if v is not None:
+            _parse_size_change(v)
+        return v
 
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (NiriEvent, VeniriEvent)
 
     def execute(self, event: AnyEvent, niri: Instance, state: StateTracker | None = None) -> None:
+        window = getattr(event, "window", None)
+        target = {}
+        if self.id is not None:
+            target["id"] = _resolve_placeholder(event, self.id)
+        elif window is not None:
+            target["id"] = window.id
         if self.width is not None:
-            niri.action("set-window-width", change=_parse_size_change(self.width))
+            niri.action("set-window-width", **target, change=_parse_size_change(self.width))
         if self.height is not None:
-            niri.action("set-window-height", change=_parse_size_change(self.height))
+            niri.action("set-window-height", **target, change=_parse_size_change(self.height))
+
+
+def _event_env(event: BaseModel) -> dict[str, str]:
+    """Event fields as VENIRI_* environment variables.
+
+    Titles and app ids are chosen by applications. Passing them through the environment instead of
+    pasting them into the command keeps a crafted window title from being executed by the shell.
+    """
+    env: dict[str, str] = {}
+
+    def add(model: BaseModel, prefix: str) -> None:
+        for field_name in type(model).model_fields:
+            value = getattr(model, field_name)
+            if value is None or isinstance(value, str | int | float):
+                text = str(value).lower() if isinstance(value, bool) else str("" if value is None else value)
+                env.setdefault(f"VENIRI_{prefix}{field_name.upper()}", text.replace("\0", ""))
+
+    add(event, "")
+    for field_name in type(event).model_fields:
+        nested = getattr(event, field_name)
+        if isinstance(nested, BaseModel):
+            add(nested, "PREVIOUS_" if field_name == "previous_window" else "")
+    return env
 
 
 class SpawnSh(Action):
     cmd: str
-    params: dict[str, Any] = {}
+    cwd: str | None = None
+
+    def __str__(self) -> str:
+        return f"spawn-sh {self.cmd!r}"
 
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (NiriEvent, VeniriEvent)
 
     def execute(self, event: AnyEvent, niri: Instance, state: StateTracker | None = None) -> None:
-        subprocess.Popen(["/bin/sh", "-c", self.cmd], **self.params)  # noqa: S603
+        env = {**os.environ, **_event_env(event)}
+        subprocess.Popen(["/bin/sh", "-c", self.cmd], cwd=self.cwd, env=env)  # noqa: S603
 
 
 class RestoreToColumn(Action):
     """Restore a window to its former column stack after leaving fullscreen.
 
-    Only acts when the window is still the active (focused) window. This
-    pairs with detect_fullscreen_switch, which also only tracks the active
-    window —> so externally triggered fullscreen changes are not covered.
-    Clears previous_column_members from state after restoring.
+    Only acts on the focused window, because move-window-up has no window id parameter.
     """
 
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
@@ -130,7 +186,9 @@ class RestoreToColumn(Action):
 
         window_id = event.window.id
 
-        # Cancel if the window is no longer focused
+        if window_id not in state.windows:
+            return  # closed while fullscreen
+
         if state.active_window is None or state.active_window.id != window_id:
             logger.info(
                 f"restore-to-column: window {window_id} is no longer active, skipping "
@@ -139,16 +197,16 @@ class RestoreToColumn(Action):
             return
 
         ws = state.get_window_state(window_id)
-        if not ws.previous_column_members:
+        members = [wid for wid in ws.previous_column_members or [] if wid in state.windows]
+        if not members:
             return
 
-        stack_size = len(ws.previous_column_members) + 1
-        position = ws.previous_column_position if ws.previous_column_position is not None else 0
-        moves_up = stack_size - 1 - position
+        position = ws.previous_column_position or 0
+        moves_up = max(len(members) - position, 0)
 
         logger.info(
             f"restore-to-column: restoring window {window_id} "
-            f"to column with {ws.previous_column_members} at position {position}",
+            f"to column with {members} at position {position}",
         )
         niri.action("consume-or-expel-window-left", id=window_id)
         for _ in range(moves_up):

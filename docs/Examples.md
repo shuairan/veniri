@@ -1,6 +1,6 @@
 # Examples
 
-## React to niri failing to reload config 
+## React to niri failing to reload config
 
 ```kdl
 rules {
@@ -13,18 +13,18 @@ rules {
 
 ## Portrait mode helpers
 
-* apply default column widht (also see [Features.md](Features.md#apply-default-column-width))
+* apply default column width (also see [Actions](Actions.md#apply-default-column-width))
 * auto consume windows into column stacks on portrait screen
 
 ```kdl
-    // see "Features.md for setting the defaul column width
+    // the column widths are set in the outputs block, see Actions.md
     on "VnrWindowChangedMonitor" {
         apply-default-column-width
     }
 
     // portrait mode on DP-2 should auto-consume windows into existing columns
     on "VnrWindowChangedMonitor" new-output="DP-2" {
-        niri-cmd "consume-or-expel-window-left"
+        niri-cmd "consume-or-expel-window-left" id="{id}"
     }
 ```
 
@@ -34,12 +34,12 @@ rules {
 ```kdl
 rules {
     on "VnrWindowFullscreenOpened" {
-        match output="DP-1" app-id="steam"
+        match app-id="steam"
         spawn-sh "qs -c noctalia-shell ipc call notifications enableDND"
     }
 
     on "VnrWindowFullscreenClosed" {
-        match output="DP-1"
+        match app-id="steam"
         spawn-sh "qs -c noctalia-shell ipc call notifications disableDND"
     }
 }
@@ -96,6 +96,26 @@ rules {
 `new-process=false` means another window from the same process is already open. Without `app-id` the rule applies to every app.
 
 
+## React when leaving a fullscreen window
+
+`previous-*` matches the window that was focused before, see [Filters](Filters.md#previous-).
+
+```kdl
+rules {
+    on "VnrWindowFocused" {
+        match previous-is-fullscreen=true
+        spawn-sh "notify-send 'left fullscreen'"
+    }
+
+    // Combine with conditions on the new window
+    on "VnrWindowFocused" {
+        match previous-app-id="steam" app-id="kitty"
+        spawn-sh "notify-send 'switched from steam to terminal'"
+    }
+}
+```
+
+
 ## Always screencast the focused window
 
 niri supports dynamic window screencasting, here the cast target follows focus automatically:
@@ -108,8 +128,7 @@ rules {
 }
 ```
 
-Useful for streaming or recording where you always want the active window, not a fixed one. 
-_Maybe there will be a new feature in the future to toggle such rules on/off_
+Useful for streaming or recording where you always want the active window, not a fixed one.
 
 
 ## Disable column feature

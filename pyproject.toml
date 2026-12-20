@@ -1,19 +1,21 @@
 [project]
 name = "veniri"
 version = "0.6.0"
-description = "Add your description here"
+description = "Automation daemon for the niri window manager"
 requires-python = ">=3.13"
 dependencies = [
-    "args>=0.1.0",
     "kdl-py>=1.2.0",
     "niripy",
     "pydantic>=2.12.5",
-    "pydantic-core>=2.41.5",
     "reactivex>=4.1.0",
     "rich>=14.3.3",
     "typer>=0.24.1",
     "watchfiles>=1.1.1",
 ]
+
+[build-system]
+requires = ["uv_build"]
+build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
@@ -74,6 +76,7 @@ ignore = [
     "RUF067",
     "RUF200",
     "TRY003",
+    "TRY004",   # Pydantic only reports ValueError from validators
     "PLR6301",
     "ARG002",
     "ANN401",
@@ -106,3 +109,6 @@ suppress-dummy-args = true  # don't require annotations for _foo variables
 [tool.ruff.lint.isort]
 # Two blank lines after the imports.
 lines-after-imports = 2
+
+[tool.mypy]
+exclude = ["^build/"]

@@ -63,7 +63,7 @@ def make_action(label: str = "test") -> RecordingAction:
 
 def make_engine() -> tuple[RuleEngine, Subject, StateTracker]:
     niri = MagicMock()
-    events = Subject()
+    events: Subject = Subject()
     state = StateTracker()
     engine = RuleEngine(niri, events, state)
     return engine, events, state

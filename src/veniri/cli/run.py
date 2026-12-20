@@ -3,100 +3,117 @@ from __future__ import annotations
 import asyncio
 import logging
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 import watchfiles
-from kdl import ParseError
 from niripy import Instance
-from pydantic import ValidationError
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 
-from veniri.cli.init import init
-from veniri.config.config_loader import ConfigLoader
+from veniri.cli.init import DEFAULT_CONFIG_PATH, init
+from veniri.config.config_loader import ConfigError, ConfigLoader
 from veniri.eventstream.event_processor import EventProcessor
 from veniri.logger import setup_logging
+
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
 
 
 logger = logging.getLogger("main")
 
 console = Console()
 
-_DEFAULT_CONFIG = Path.home() / ".config" / "veniri" / "config.kdl"
 
-
-def _build_processor(niripy: Instance, config_loader: ConfigLoader) -> EventProcessor | None:
+def _build_processor(niri: Instance, config_loader: ConfigLoader) -> EventProcessor | None:
     """Load config and build a fresh EventProcessor. Returns None on config error."""
     try:
         config = config_loader.load()
-        processor = EventProcessor(niripy)
-        processor.init_rules(config)
-        return processor
-    except ValidationError as e:
-        logger.error(f"config: invalid:\n{ConfigLoader.format_error(e)}")
+    except (OSError, ConfigError) as e:
+        logger.error(f"config: {e}")
         return None
-    except ParseError as e:
-        logger.error(f"config: parse error: {e}")
-        return None
-    except Exception as e:  # noqa: BLE001
-        logger.error(f"config: load failed: {e}")
-        return None
+    processor = EventProcessor(niri)
+    processor.init_rules(config)
+    return processor
 
 
-async def _event_loop(niripy: Instance, processor: EventProcessor) -> None:
-    async for event in niripy.asubscribe():
+async def _event_loop(niri: Instance, processor: EventProcessor) -> None:
+    async for event in niri.asubscribe():
         processor.process_niri_event(event)
+    raise ConnectionError("niri closed the event stream")
 
 
-async def _run_loop(config_loader: ConfigLoader, niripy: Instance) -> None:
-    # Config was already validated in _run(); loading it again is safe.
-    config_path = config_loader.path
+async def _config_changes(path: Path) -> AsyncIterator[None]:
+    """Yield whenever the config file changes.
 
-    processor = _build_processor(niripy, config_loader)
+    Watches directories, not the file: editors replace the file on save, which ends a watch on
+    the file itself. Includes the link target, as dotfiles are often symlinked.
+    """
+    files = {path.absolute(), path.resolve()}
+    async for _ in watchfiles.awatch(
+        *{file.parent for file in files},
+        watch_filter=lambda _change, changed: Path(changed) in files,
+        recursive=False,
+    ):
+        yield
 
+
+async def _run_loop(config_loader: ConfigLoader, niri: Instance) -> None:
+    """Process events until niri disconnects (raises), rebuilding the processor on config changes."""
+    processor = _build_processor(niri, config_loader)
     if processor is None:
         raise typer.Exit(1)
 
-    event_task: asyncio.Task[None] = asyncio.create_task(_event_loop(niripy, processor))
+    events = asyncio.create_task(_event_loop(niri, processor))
+    changes = _config_changes(config_loader.path)
+    while True:
+        change = asyncio.ensure_future(anext(changes))
+        await asyncio.wait({events, change}, return_when=asyncio.FIRST_COMPLETED)
+        if events.done():
+            change.cancel()
+            await asyncio.wait({change})
+            events.result()
+        change.result()
 
-    async for _ in watchfiles.awatch(config_path):
-        logger.info(f"config: reloading '{config_path}'")
-        new_processor = _build_processor(niripy, config_loader)
-        if new_processor is not None:
-            event_task.cancel()
-            await asyncio.wait({event_task})
-            processor.dispose()
-            processor = new_processor
-            event_task = asyncio.create_task(_event_loop(niripy, processor))
-            logger.info("config: reloaded successfully")
+        logger.info(f"config: reloading '{config_loader.path}'")
+        new_processor = _build_processor(niri, config_loader)
+        if new_processor is None:
+            logger.warning("config: keeping the previous config")
+            continue
+        events.cancel()
+        await asyncio.wait({events})
+        processor.dispose()
+        processor = new_processor
+        events = asyncio.create_task(_event_loop(niri, processor))
+        logger.info("config: reloaded successfully")
 
 
-def _run(config_path: Path = _DEFAULT_CONFIG, debug: bool = False) -> None:
-    """Start the veniri daemon."""
+def _run(config_path: Path, *, debug: bool = False) -> None:
     setup_logging(level=logging.DEBUG if debug else logging.INFO)
     config_loader = ConfigLoader(config_path)
     try:
-        config_loader.load()  # validate at startup; errors exit with a clear message
-    except FileNotFoundError:
+        config_loader.load()
+    except FileNotFoundError as e:
         console.print(f"[bold red]Config not found:[/] {config_path}")
         console.print("[dim]Run [bold]veniri init[/] to create a default config.[/]")
-        raise typer.Exit(1)
-    except (ValidationError, ParseError) as e:
-        console.print(f"[bold red]Invalid config:[/] {e}")
-        raise typer.Exit(1)
-    except Exception as e:  # noqa: BLE001
-        console.print(f"[bold red]Failed to load config:[/] {e}")
-        raise typer.Exit(1)
+        raise typer.Exit(1) from e
+    except (OSError, ConfigError) as e:
+        console.print(f"[bold red]Invalid config:[/] {escape(str(e))}")
+        raise typer.Exit(1) from e
 
     console.print(Panel(f"Starting veniri | config: [cyan]{config_path}[/]", expand=False))
 
-    niripy = Instance()
-
     try:
-        asyncio.run(_run_loop(config_loader, niripy))
+        asyncio.run(_run_loop(config_loader, Instance()))
     except KeyboardInterrupt:
         logger.info("Shutting down...")
+    except typer.Exit:
+        raise
+    except Exception as e:
+        logger.error(f"veniri stopped: {e}")
+        raise typer.Exit(1) from e
 
 
 _CONFIG_OPTION = typer.Option("--config", "-c", help="Path to config file")
@@ -114,7 +131,7 @@ _DEBUG_OPTION = typer.Option("--debug", help="Enable debug logging")
 @app.callback(invoke_without_command=True)
 def _default(
     ctx: typer.Context,
-    config_path: Annotated[Path, _CONFIG_OPTION] = _DEFAULT_CONFIG,
+    config_path: Annotated[Path, _CONFIG_OPTION] = DEFAULT_CONFIG_PATH,
     debug: Annotated[bool, _DEBUG_OPTION] = False,
 ) -> None:
     if ctx.invoked_subcommand is None:
@@ -123,7 +140,7 @@ def _default(
 
 @app.command()
 def run(
-    config_path: Annotated[Path, _CONFIG_OPTION] = _DEFAULT_CONFIG,
+    config_path: Annotated[Path, _CONFIG_OPTION] = DEFAULT_CONFIG_PATH,
     debug: Annotated[bool, _DEBUG_OPTION] = False,
 ) -> None:
     """Start the veniri daemon."""

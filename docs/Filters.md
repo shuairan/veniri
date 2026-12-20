@@ -26,21 +26,6 @@ on "VnrWindowFullscreenOpened" {
 If no `match` directives are present, all events of the given type are accepted.
 
 
-### Multiple match directives (OR)
-
-Multiple `match` directives are OR-combined — any one matching is enough:
-
-```kdl
-rules {
-    on "VnrWindowFullscreenOpened" {
-        match output="DP-1"
-        match output="DP-2"
-        spawn-sh "notify-send 'Fullscreen on main displays'"
-    }
-}
-```
-
-
 ### Inline shorthand
 
 Match conditions can be written directly on the `on` line as a shorthand for a single `match` directive:
@@ -61,7 +46,7 @@ on "ConfigLoaded" {
 Multiple inline fields are AND-combined within the same implicit `match` directive (identical to writing them all in one `match`):
 
 ```kdl
-on "VnrWindowChangedMonitor" app-id="dev.zed.Zed" pid="175167" {
+on "VnrWindowChangedMonitor" app-id="dev.zed.Zed" pid=175167 {
     spawn-sh "notify-send 'ZED moved monitors'"
 }
 // → fires only if BOTH app-id AND pid match
@@ -102,7 +87,7 @@ match app-id=r#"^com.mitchellh.ghostty$"#
 match title=r"^Private Browsing"
 ```
 
-Non-string fields (e.g. booleans, numbers) use exact equality.
+Non-string fields (e.g. booleans, numbers) use exact equality and are written without quotes: `pid=1234`, `is-floating=true`.
 
 ## Field names
 
@@ -138,5 +123,29 @@ Windows that report no PID (`pid=null`) never match `new-process=true`.
 on "VnrWindowOpened" {
     match new-process=false app-id="firefox"
     niri-cmd "focus-window-previous"
+}
+```
+
+
+### `is-fullscreen`
+
+Available on all events with a `window`. Matches whether the window is currently fullscreen, see [fullscreen detection](Rules.md#veniri-events) for the limits:
+
+```kdl
+on "VnrWindowFocused" {
+    match is-fullscreen=true
+    spawn-sh "notify-send 'focused a fullscreen window'"
+}
+```
+
+
+### `previous-*`
+
+Available on `VnrWindowFocused`. Matches the window that was focused before: `previous-` followed by any window field (`previous-app-id`, `previous-title`, ...) or `previous-is-fullscreen`. Never matches if no window was focused before.
+
+```kdl
+on "VnrWindowFocused" {
+    match app-id="kitty" previous-is-fullscreen=true
+    spawn-sh "notify-send 'switched from fullscreen to terminal'"
 }
 ```

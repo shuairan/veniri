@@ -1,13 +1,9 @@
 import logging
-from datetime import timedelta
+from collections import deque
 
 from niripy import Instance
-from niripy.events import (
-    NiriEvent,
-    WindowOpenedOrChanged,
-)
+from niripy.events import NiriEvent
 from reactivex import Subject
-from reactivex import operators as ops
 
 from veniri.config.config_loader import VeniriConfig
 from veniri.eventstream.event_enricher import EventEnricher
@@ -27,8 +23,9 @@ class EventProcessor:
         self.events: Subject[AnyEvent] = Subject()
         self._subscriptions: list = []
 
-        self._init_state()
-        self.enricher = EventEnricher(niri, self.events, self.state)
+        # Derived events wait here until all subscribers have seen the niri event.
+        self._derived: deque[VeniriEvent] = deque()
+        self.enricher = EventEnricher(niri, self.events, self.state, emit=self._derived.append)
         self.rules = RuleEngine(niri, self.events, self.state)
 
         self._setup_logging_pipelines()
@@ -40,18 +37,6 @@ class EventProcessor:
             sub.dispose()
         self._subscriptions.clear()
         self.events.dispose()
-
-    def _init_state(self) -> None:
-        try:
-            self.state.outputs = self.niri.get_outputs()
-            output = self.niri.get_focused_output()
-            self.state.track_focused_output(output.name)
-            window = self.niri.get_focused_window()
-            self.state.track_focused_window(window, output.name)
-        except Exception as e:  # noqa: BLE001
-            logger.warning(f"Could not initialize state (niri not ready yet?): {e}")
-
-    # --- Logging / diagnostic pipelines ---
 
     def _setup_logging_pipelines(self) -> None:
         self._subscriptions.append(self.events.pipe(
@@ -75,23 +60,17 @@ class EventProcessor:
             on_error=lambda e: logger.error(f"Error: {e}"),
         ))
 
-        self._subscriptions.append(self.events.pipe(
-            of_type(WindowOpenedOrChanged),
-            ops.buffer_with_time(timespan=timedelta(seconds=1)),
-            ops.filter(lambda events: len(events) > 5),
-        ).subscribe(
-            on_next=lambda events: logger.warning(f"Burst detected: {len(events)} windows in 1 sec"),
-            on_error=lambda e: logger.error(f"Error: {e}"),
-        ))
-
-    # --- Public API ---
-
     def process_niri_event(self, event: NiriEvent) -> None:
+        logger.debug(f"niri event: {event.name}={event.model_dump()}")
+        self._publish(event)
+        while self._derived:
+            self._publish(self._derived.popleft())
+
+    def _publish(self, event: AnyEvent) -> None:
         try:
-            logger.debug(f"niri event: {event.name}={event.model_dump()}")
             self.events.on_next(event)
-        except Exception as e:  # noqa: BLE001
-            logger.error(f"Error processing event: {e}")
+        except Exception:
+            logger.exception(f"Error processing {type(event).__name__}")
 
     def init_rules(self, config: VeniriConfig):
         for rule in config.rules_config:
