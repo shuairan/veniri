@@ -9,11 +9,11 @@ rules {
 
     /-on "VnrWindowFullscreenOpened" {
         match app-id="steam"
-        spawn-sh "qs -c noctalia-shell ipc call notifications enableDND"
+        spawn-sh "noctalia msg notification-dnd-set on"
     }
     /-on "VnrWindowFullscreenClosed" {
         match app-id="steam"
-        spawn-sh "qs -c noctalia-shell ipc call notifications disableDND"
+        spawn-sh "noctalia msg notification-dnd-set off"
     }
 
     // Match window properties with regex, execute niri IPC actions

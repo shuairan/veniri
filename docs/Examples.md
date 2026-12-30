@@ -51,12 +51,12 @@ sequences {
 rules {
     on "VnrWindowFullscreenOpened" {
         match app-id="steam"
-        spawn-sh "qs -c noctalia-shell ipc call notifications enableDND"
+        spawn-sh "noctalia msg notification-dnd-set on"
     }
 
     on "VnrWindowFullscreenClosed" {
         match app-id="steam"
-        spawn-sh "qs -c noctalia-shell ipc call notifications disableDND"
+        spawn-sh "noctalia msg notification-dnd-set off"
     }
 }
 ```
@@ -96,6 +96,11 @@ rules {
 ```
 
 `set-windowed-fullscreen` needs niri 26.12. On older versions, use `toggle-windowed-fullscreen`; it switches back if the rule fires again.
+
+
+## Reserve a spot with a placeholder window
+
+Open an empty window as a placeholder, and the next window takes its place in the layout. Uses a sequence, `previous-app-id` and a small script: [examples/replace-placeholder](../examples/replace-placeholder/README.md).
 
 
 ## Don't steal focus when a multi-window app opens a new window
