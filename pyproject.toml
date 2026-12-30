@@ -30,7 +30,7 @@ dev = [
 veniri = "veniri.cli:main"
 
 [tool.uv.sources]
-niripy = { git = "https://github.com/shuairan/niripy.git", rev="wip" }
+niripy = { git = "https://github.com/shuairan/niripy.git", rev="main" }
 
 [tool.pytest.ini_options]
 addopts = ["--strict-markers"]
