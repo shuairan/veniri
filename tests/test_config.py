@@ -561,3 +561,43 @@ sequences { sequence name="foo" same-window=true { on "WindowClosed"; }; }
                 RuleConfig.model_validate(rule)
             for sequence in transformed["sequences"]:
                 SequenceRuleConfig.model_validate(sequence)
+
+
+class TestActionParamsAreCheckedOnLoad:
+    def _load(self, tmp_path, event, action):
+        path = tmp_path / "config.kdl"
+        path.write_text(f'rules {{ on "{event}" {{ {action}; }}; }}\n')
+        return ConfigLoader(path).load()
+
+    @pytest.mark.parametrize(("event", "action", "message"), [
+        ("VnrWindowOpened", 'niri-cmd "close-window" di="{id}"', "'close-window' has no parameter 'di', known are: id"),
+        ("VnrWindowOpened", 'niri-cmd "toggle-overview" id=1', "'toggle-overview' has no parameter 'id', known are: none"),
+        ("VnrWindowOpened", 'niri-cmd "set-window-width" id="{id}"', "'set-window-width' needs 'change'"),
+        ("VnrWindowOpened", 'niri-cmd "close-window" id="{idd}"', "'VnrWindowOpened' has no field 'idd'"),
+        ("VnrColumnStackFormed", 'niri-cmd "close-window" id="{id}"', "'VnrColumnStackFormed' has no field 'id'"),
+        ("VnrColumnStackFormed", 'set-window-size id="{id}" width=5', "'VnrColumnStackFormed' has no field 'id'"),
+        ("WindowClosed", """niri-cmd "set-window-width" change="{'SetFixed': }\"""", "'change' is not valid JSON"),
+    ])
+    def test_rejected(self, tmp_path, event, action, message):
+        with pytest.raises(ConfigError, match=re.escape(message)):
+            self._load(tmp_path, event, action)
+
+    @pytest.mark.parametrize(("event", "action"), [
+        ("VnrWindowOpened", 'niri-cmd "close-window" id="{id}"'),
+        ("VnrWindowChangedMonitor", 'niri-cmd "focus-monitor" output="{new-output}"'),
+        ("WindowClosed", """niri-cmd "set-window-width" change="{'SetProportion': 50}\""""),
+        # Older niri versions require 'focus', niripy fills it in.
+        ("WindowClosed", 'niri-cmd "move-window-to-workspace-down"'),
+        ("WindowClosed", 'niri-cmd "screenshot" show-pointer=false'),
+    ])
+    def test_accepted(self, tmp_path, event, action):
+        self._load(tmp_path, event, action)
+
+    def test_final_actions_of_a_sequence_use_the_last_event(self, tmp_path):
+        path = tmp_path / "config.kdl"
+        path.write_text(
+            'sequences { sequence { on "VnrWindowOpened"; on "VnrColumnStackFormed"; '
+            'niri-cmd "close-window" id="{id}"; }; }\n',
+        )
+        with pytest.raises(ConfigError, match="'VnrColumnStackFormed' has no field 'id'"):
+            ConfigLoader(path).load()

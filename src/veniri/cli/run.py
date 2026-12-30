@@ -13,7 +13,7 @@ from rich.markup import escape
 from rich.panel import Panel
 
 from veniri.cli.init import DEFAULT_CONFIG_PATH, init
-from veniri.config.config_loader import ConfigError, ConfigLoader
+from veniri.config.config_loader import ConfigError, ConfigLoader, VeniriConfig
 from veniri.eventstream.event_processor import EventProcessor
 from veniri.logger import setup_logging
 
@@ -90,19 +90,22 @@ async def _run_loop(config_loader: ConfigLoader, niri: Instance) -> None:
         logger.info("config: reloaded successfully")
 
 
-def _run(config_path: Path, *, debug: bool = False) -> None:
-    setup_logging(level=logging.DEBUG if debug else logging.INFO)
-    config_loader = ConfigLoader(config_path)
+def _load_or_exit(config_loader: ConfigLoader) -> VeniriConfig:
     try:
-        config_loader.load()
+        return config_loader.load()
     except FileNotFoundError as e:
-        console.print(f"[bold red]Config not found:[/] {config_path}")
+        console.print(f"[bold red]Config not found:[/] {config_loader.path}")
         console.print("[dim]Run [bold]veniri init[/] to create a default config.[/]")
         raise typer.Exit(1) from e
     except (OSError, ConfigError) as e:
         console.print(f"[bold red]Invalid config:[/] {escape(str(e))}")
         raise typer.Exit(1) from e
 
+
+def _run(config_path: Path, *, debug: bool = False) -> None:
+    setup_logging(level=logging.DEBUG if debug else logging.INFO)
+    config_loader = ConfigLoader(config_path)
+    _load_or_exit(config_loader)
     console.print(Panel(f"Starting veniri | config: [cyan]{config_path}[/]", expand=False))
 
     try:
@@ -145,6 +148,16 @@ def run(
 ) -> None:
     """Start the veniri daemon."""
     _run(config_path, debug=debug)
+
+
+@app.command()
+def check(config_path: Annotated[Path, _CONFIG_OPTION] = DEFAULT_CONFIG_PATH) -> None:
+    """Check the config file without starting the daemon."""
+    config = _load_or_exit(ConfigLoader(config_path))
+    rules, sequences = len(config.rules_config), len(config.sequence_rules_config)
+    console.print(
+        f"[green]✓[/] Config is valid: {rules} rule{'s' * (rules != 1)}, {sequences} sequence{'s' * (sequences != 1)}",
+    )
 
 
 app.command()(init)

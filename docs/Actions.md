@@ -35,7 +35,7 @@ Fires a niri action via IPC. Any action from the [niri IPC docs](https://docs.rs
 niri-cmd "focus-column-right"
 ```
 
-Parameters are passed on to niri. A `{field}` placeholder is replaced by the event's field, values in `{'...': ...}` form are parsed as JSON:
+Parameters are passed on to niri. Unknown or missing ones are errors when the config is loaded. A `{field}` placeholder is replaced by the event's field, values in `{'...': ...}` form are parsed as JSON:
 
 ```kdl
 niri-cmd "move-window-to-floating" id="{id}"

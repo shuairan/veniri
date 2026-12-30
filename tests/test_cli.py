@@ -5,9 +5,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from typer import Exit
+from typer.testing import CliRunner
 
 from veniri.cli.init import DEFAULT_CONFIG, init
-from veniri.cli.run import _build_processor, _run_loop
+from veniri.cli.run import _build_processor, _run_loop, app
 from veniri.config.config_loader import ConfigLoader
 
 
@@ -64,6 +65,33 @@ class TestBuildProcessor:
         result = _build_processor(niri, loader)
         assert result is mock_processor
         mock_processor.init_rules.assert_called_once()
+
+
+class TestCheck:
+    def _check(self, path):
+        return CliRunner().invoke(app, ["check", "--config", str(path)])
+
+    def test_valid_config(self, tmp_path):
+        path = tmp_path / "config.kdl"
+        path.write_text(
+            'rules { on "WindowClosed" { spawn-sh "x"; }; }\n'
+            'sequences { sequence { on "WindowClosed"; spawn-sh "x"; }; }\n',
+        )
+        result = self._check(path)
+        assert result.exit_code == 0
+        assert "1 rule, 1 sequence" in result.output
+
+    def test_invalid_config(self, tmp_path):
+        path = tmp_path / "config.kdl"
+        path.write_text('rules { on "WindowClosd" { spawn-sh "x"; }; }\n')
+        result = self._check(path)
+        assert result.exit_code == 1
+        assert "Unknown event 'WindowClosd'" in result.output
+
+    def test_missing_config(self, tmp_path):
+        result = self._check(tmp_path / "config.kdl")
+        assert result.exit_code == 1
+        assert "Config not found" in result.output
 
 
 class TestRunLoop:

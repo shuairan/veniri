@@ -27,6 +27,8 @@ All blocks are optional and may appear more than once. Unknown entries are error
 
 veniri reloads the config when the file changes. If the new config is invalid, the error is logged and the old one stays active. A reload resets sequences that are in progress.
 
+`veniri check` checks the config without starting the daemon.
+
 
 ## Reference
 

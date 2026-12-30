@@ -3,14 +3,16 @@ import logging
 import os
 import re
 import subprocess  # noqa: S404
-from typing import Any
+from typing import Any, Self
 
 from niripy import Instance
+from niripy.action_params import ACTION_PARAMS
 from niripy.events import NiriEvent
 from niripy.instances import ActionCmd
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, model_validator
 
 from veniri.config.output_config import OutputsConfig
+from veniri.rules.filter import available_fields
 from veniri.rules.types import Action
 from veniri.state_tracker import StateTracker
 from veniri.veniri_events import AnyEvent, VeniriEvent, VnrWindowChangedMonitor, VnrWindowFullscreenClosed
@@ -26,6 +28,25 @@ def _resolve_placeholder(event: BaseModel, value: Any) -> Any:
     """Replace a value that consists of a single {field} placeholder with the event's field."""
     match = _PLACEHOLDER.fullmatch(value) if isinstance(value, str) else None
     return value if match is None else _get_attr(event, match[1].replace("-", "_"))
+
+
+def _validate_placeholder(event_type: type[AnyEvent], value: Any) -> None:
+    match = _PLACEHOLDER.fullmatch(value) if isinstance(value, str) else None
+    fields = available_fields(event_type)
+    if match is not None and match[1].replace("-", "_") not in fields:
+        raise ValueError(
+            f"Event '{event_type.__name__}' has no field '{match[1]}' for the placeholder {value}.\n"
+            f"  Valid fields: {', '.join(sorted(fields))}",
+        )
+
+
+def _is_json(value: Any) -> bool:
+    """Whether a config value has the form {'Key': value}, as opposed to a {field} placeholder."""
+    return isinstance(value, str) and value.startswith("{") and not _PLACEHOLDER.fullmatch(value)
+
+
+def _parse_json(value: str) -> Any:
+    return json.loads(value.replace("'", '"'))
 
 
 def _get_attr(event: BaseModel, attr: str) -> Any:
@@ -62,6 +83,33 @@ class NiriCmd(Action):
     cmd: ActionCmd
     params: dict[str, Any] = {}
 
+    @model_validator(mode="after")
+    def _validate_params(self) -> Self:
+        specs = ACTION_PARAMS[self.cmd]
+        known = [spec.removesuffix("?") for spec in specs]
+        given = {key.replace("-", "_") for key in self.params}
+
+        unknown = [key for key in self.params if key.replace("-", "_") not in known]
+        if unknown:
+            raise ValueError(
+                f"niri action '{self.cmd}' has no parameter '{unknown[0]}', known are: {', '.join(known) or 'none'}",
+            )
+        missing = [spec for spec in specs if not spec.endswith("?") and spec not in given]
+        if missing:
+            raise ValueError(f"niri action '{self.cmd}' needs {', '.join(map(repr, missing))}")
+        for key, value in self.params.items():
+            if _is_json(value):
+                try:
+                    _parse_json(value)
+                except ValueError as e:
+                    raise ValueError(f"'{key}' is not valid JSON: {value}") from e
+        return self
+
+    def validate_for_event(self, event_type: type[AnyEvent]) -> None:
+        super().validate_for_event(event_type)
+        for value in self.params.values():
+            _validate_placeholder(event_type, value)
+
     def __str__(self) -> str:
         return " ".join([f"niri-cmd {self.cmd}", *(f"{k}={v}" for k, v in self.params.items())])
 
@@ -76,11 +124,9 @@ class NiriCmd(Action):
     def resolve_params(event: BaseModel, params: dict[str, Any]) -> dict[str, Any]:
         resolved = {}
         for key, value in params.items():
-            if isinstance(value, str) and value.startswith("{") and not _PLACEHOLDER.fullmatch(value):
-                resolved_value = json.loads(value.replace("'", '"'))
-            else:
-                resolved_value = _resolve_placeholder(event, value)
-            resolved[key.replace("-", "_")] = resolved_value
+            resolved[key.replace("-", "_")] = (
+                _parse_json(value) if _is_json(value) else _resolve_placeholder(event, value)
+            )
         return resolved
 
 
@@ -119,6 +165,10 @@ class SetWindowSize(Action):
 
     def supported_events(self) -> tuple[type[AnyEvent], ...]:
         return (NiriEvent, VeniriEvent)
+
+    def validate_for_event(self, event_type: type[AnyEvent]) -> None:
+        super().validate_for_event(event_type)
+        _validate_placeholder(event_type, self.id)
 
     def execute(self, event: AnyEvent, niri: Instance, state: StateTracker | None = None) -> None:
         window = getattr(event, "window", None)

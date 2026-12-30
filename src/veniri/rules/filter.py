@@ -50,7 +50,7 @@ def _resolve_match_target(event: object, field_name: str) -> tuple[BaseModel, st
     return None
 
 
-def _available_fields(event_type: type) -> dict[str, FieldInfo]:
+def available_fields(event_type: type) -> dict[str, FieldInfo]:
     """All matchable fields of an event type, including those of nested models."""
     if not issubclass(event_type, BaseModel):
         return {}
@@ -81,7 +81,7 @@ class ParamMatcher(Matcher):
         return actual == value
 
     def validate_param(self, param: str, value: Any, event_type: type[AnyEvent]) -> None:
-        fields = _available_fields(event_type)
+        fields = available_fields(event_type)
         field_info = fields.get(param.replace("-", "_"))
         if field_info is None:
             msg = (
@@ -176,7 +176,7 @@ class IsFullscreenMatcher(Matcher):
 
     def validate_param(self, param: str, value: Any, event_type: type[AnyEvent]) -> None:
         _require_bool(param, value)
-        if "window" not in _available_fields(event_type):
+        if "window" not in available_fields(event_type):
             raise ValueError(
                 f"'is-fullscreen' requires the event to have a 'window' field; "
                 f"'{event_type.__name__}' does not.",

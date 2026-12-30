@@ -11,6 +11,22 @@ rules {
 ```
 
 
+## Float the Bitwarden popup
+
+The popup opens as a normal Firefox window and only gets its title a moment later, so niri's window rules can't recognize it when it opens. A sequence can:
+
+```kdl
+sequences {
+    sequence within=0.1 strict=true same-window=true {
+        on "WindowOpenedOrChanged" { match app-id="firefox"; }
+        on "WindowOpenedOrChanged" { match title="Bitwarden"; }
+        niri-cmd "move-window-to-floating" id="{id}"
+        set-window-size id="{id}" width=800 height=1000
+    }
+}
+```
+
+
 ## Portrait mode helpers
 
 * apply default column width (also see [Actions](Actions.md#apply-default-column-width))

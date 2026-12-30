@@ -101,6 +101,7 @@ Generate a starter config and start the daemon:
 
 ```sh
 veniri init     # creates ~/.config/veniri/config.kdl
+veniri check    # check the config for errors
 veniri          # start the daemon
 ```
 

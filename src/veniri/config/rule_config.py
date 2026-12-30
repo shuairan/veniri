@@ -53,15 +53,6 @@ def _resolve_actions(v: Any, info: ValidationInfo) -> list[Action]:
     return [_resolve_action(item, info.context) for item in v or []]
 
 
-def _check_actions_support(actions: list[Action], event_type: type[AnyEvent]) -> None:
-    for action in actions:
-        if not action.supports_event_type(event_type):
-            supported = ", ".join(t.__name__ for t in action.supported_events())
-            raise ValueError(
-                f"Action '{action.name}' does not support event '{event_type.__name__}'. Supported: {supported}",
-            )
-
-
 class RuleConfig(BaseModel):
     """An event with filters and actions: a rule, or one step of a sequence."""
 
@@ -84,7 +75,8 @@ class RuleConfig(BaseModel):
 
     @model_validator(mode="after")
     def validate_rule(self) -> RuleConfig:
-        _check_actions_support(self.actions, self.event_type)
+        for action in self.actions:
+            action.validate_for_event(self.event_type)
         validate_filter_set(self.filter, self.event_type)
         return self
 
@@ -120,5 +112,6 @@ class SequenceRuleConfig(BaseModel):
                         f"same-window: event '{step.event_type.__name__}' does not belong to a single window",
                     )
         # Final actions receive the event of the last step.
-        _check_actions_support(self.actions, self.steps[-1].event_type)
+        for action in self.actions:
+            action.validate_for_event(self.steps[-1].event_type)
         return self

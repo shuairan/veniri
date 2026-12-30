@@ -30,6 +30,14 @@ class Action(ABC, BaseModel):
     def supports_event_type(self, event_type: type[AnyEvent]) -> bool:
         return issubclass(event_type, self.supported_events())
 
+    def validate_for_event(self, event_type: type[AnyEvent]) -> None:
+        """Raise ValueError at config load time if the action can't work with this event."""
+        if not self.supports_event_type(event_type):
+            supported = ", ".join(t.__name__ for t in self.supported_events())
+            raise ValueError(
+                f"Action '{self.name}' does not support event '{event_type.__name__}'. Supported: {supported}",
+            )
+
     @abstractmethod
     def execute(self, event: AnyEvent, niri: Instance, state: StateTracker | None = None) -> None:
         pass
