@@ -74,10 +74,12 @@ https://github.com/niri-wm/niri/pull/3687
 rules {
     on "WindowOpenedOrChanged" {
         match new-window=false app-id="FFPWA-01KHB1whatever9QGDZT"
-        niri-cmd "toggle-windowed-fullscreen" id="{id}"
+        niri-cmd "set-windowed-fullscreen" id="{id}"
     }
 }
 ```
+
+`set-windowed-fullscreen` needs niri 26.12. On older versions, use `toggle-windowed-fullscreen`; it switches back if the rule fires again.
 
 
 ## Don't steal focus when a multi-window app opens a new window

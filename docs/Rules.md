@@ -26,7 +26,7 @@ Multiple rules for the same event are allowed — each rule subscribes independe
 
 ## niri events
 
-All built-in events of niri 25.11 are supported. Events added in newer niri versions are skipped until niripy knows them. Event names map directly to niri's IPC event names.
+All built-in events up to niri 26.12 are supported. Events added in newer niri versions are skipped until niripy knows them. Event names map directly to niri's IPC event names.
 See the [niri IPC docs](https://docs.rs/niri-ipc/latest/niri_ipc/enum.Event.html) for the full list and available fields.
 
 Some examples:
@@ -74,7 +74,7 @@ The `window` field is a niri [Window](https://docs.rs/niri-ipc/latest/niri_ipc/s
 
 veniri events are derived by comparing each niri event with the previous state. Rules see them after the niri event that caused them.
 
-**Fullscreen detection:** niri's IPC does not report fullscreen, so veniri compares the window size with the output size. Windows that fill the output without being fullscreen are reported as well (e.g. maximized to the edges without a bar), windowed fullscreen is not.
+**Fullscreen detection:** niri's IPC does not report fullscreen, so veniri compares the window size with the output size. Windows that fill the output without being fullscreen are reported as well (e.g. maximized to the edges without a bar), windowed fullscreen is not. Since niri 26.12, `min-`/`max-width` and `-height` window rules also apply to fullscreen windows. A window that such a rule keeps from filling the output is not detected.
 
 
 ### `VnrWindowOpened`
