@@ -2,15 +2,20 @@
 
 _veni, vidi, niri!_
 
-veniri is an automation daemon that watches [niri's](https://niri-wm.github.io/niri/) event stream and can execute actions for single or multi-events.
+veniri is an automation daemon for [niri](https://niri-wm.github.io/niri/). It watches niri's event stream and runs niri actions or shell commands when an event, or a sequence of events, matches your rules.
 
-It enriches niri's built-in events with additional higher-level events
-(e.g. detecting when a window moves to a different monitor)
-and lets you bind any niri action or shell command to them.
+Some things you can do with it:
 
-### Synthetic Events
+- float and resize the Bitwarden popup, which only gets its title after it has opened
+- turn off notifications while a game is fullscreen
+- use a different column width on each monitor and apply it when a window moves there
+- put a window back into its column after it leaves fullscreen
 
-veniri enriches niri's raw event stream with higher-level events, for example:
+See [Examples](docs/Examples.md) for more.
+
+## Events
+
+Besides niri's own events, rules can use higher-level events that veniri derives from them:
 
 - window opened for the first time (vs. title/app-id updates)
 - window moved to a different monitor
@@ -26,7 +31,6 @@ veniri is configured via a `config.kdl` file.
 A full example with all available options is at [docs/config-example.kdl](docs/config-example.kdl).
 
 For details see [Configuration](docs/Configuration.md).
-**[Examples](docs/Examples.md)**: ready-to-use rule snippets for common use cases.
 
 > _Note: breaking changes are possible until a stable release._
 
@@ -41,14 +45,20 @@ rules {
 
 sequences {
     sequence within=0.1 strict=true same-window=true {
-        on "WindowOpenedOrChanged" { match app_id="firefox"; }
+        on "WindowOpenedOrChanged" { match app-id="firefox"; }
         on "WindowOpenedOrChanged" { match title=r"Bitwarden"; }
         niri-cmd "move-window-to-floating" id="{id}"
         set-window-size width=500 height=600
     }
 }
+
+outputs {
+    output "DP-1" { default-column-width { proportion 0.5; }; }
+    output "DP-2" { default-column-width { proportion 1.0; }; }
+}
 ```
-> [!WARNING]  
+
+> [!WARNING]
 > It is easily possible to create rules that trigger each other in an infinite loop.  
 > It is also possible to write rules with subtle interactions that are hard to debug. 
 > Start simple, test one rule at a time, and check the log output when things behave unexpectedly.
@@ -130,7 +140,7 @@ veniri fills gaps where niri has no built-in automation. Features that niri gain
 
 ### What does the name mean?
 
-it's either short for _**veni, vidi, niri**_ 
+It's either short for _**veni, vidi, niri**_
 or an abbreviation: **V**ersatile **E**vents & **N**ative **I**PC **R**ules **I**nterface
 
 ## Roadmap
@@ -142,3 +152,27 @@ or an abbreviation: **V**ersatile **E**vents & **N**ative **I**PC **R**ules **I*
   * List all events and their fields
   * Filtered event-stream output for window-id(s)
   * Event-stream history with timestamps
+
+
+## Development
+
+```sh
+uv sync
+uv run pytest
+uv run ruff check .
+uv run mypy src
+```
+
+veniri talks to niri through a [fork of niripy](https://github.com/shuairan/niripy).
+
+
+## About this project
+
+I wrote veniri for myself and use it on my desktop every day. It is built with AI assistance and a lot of my own time. After years of writing software, I still decide what goes in, and I only release what I'd want to use myself.
+
+Rules can interact in ways I haven't run into. If something behaves oddly, please [open an issue](https://github.com/shuairan/veniri/issues).
+
+
+## License
+
+[MIT](LICENCE)
