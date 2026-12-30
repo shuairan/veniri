@@ -6,7 +6,12 @@ from typing import TYPE_CHECKING
 from reactivex import operators as ops
 
 from veniri.eventstream.functions import of_type
-from veniri.eventstream.sequence_matcher import CompletedSequenceState, SequenceState, make_sequence_reducer
+from veniri.eventstream.sequence_matcher import (
+    CompletedSequenceState,
+    SequenceState,
+    make_same_window_reducer,
+    make_sequence_reducer,
+)
 from veniri.rules.filter import evaluate_filter
 
 
@@ -50,7 +55,8 @@ class RuleEngine:
         ))
 
     def register_sequence_rule(self, rule: SequenceRuleConfig) -> None:
-        reducer = make_sequence_reducer(rule, self.state, self.niri)
+        make_reducer = make_same_window_reducer if rule.same_window else make_sequence_reducer
+        reducer = make_reducer(rule, self.state, self.niri)
 
         def execute_final(seq: SequenceState | CompletedSequenceState) -> None:
             if not isinstance(seq, CompletedSequenceState):

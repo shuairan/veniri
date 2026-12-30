@@ -40,7 +40,7 @@ rules {
 }
 
 sequences {
-    sequence within=0.1 strict=true {
+    sequence within=0.1 strict=true same-window=true {
         on "WindowOpenedOrChanged" { match app_id="firefox"; }
         on "WindowOpenedOrChanged" { match title=r"Bitwarden"; }
         niri-cmd "move-window-to-floating" id="{id}"

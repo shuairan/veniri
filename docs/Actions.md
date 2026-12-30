@@ -103,7 +103,7 @@ Typical usage:
 
 ```kdl
 sequences {
-    sequence name="fullscreen-restore-column" {
+    sequence name="fullscreen-restore-column" same-window=true {
         on "VnrWindowExpelledToFullscreen"
         on "VnrWindowFullscreenClosed"
         break "WindowClosed"

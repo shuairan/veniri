@@ -9,11 +9,12 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from niripy import Instance
+from niripy.events import WindowClosed
 
 from veniri.config.rule_config import SequenceRuleConfig
 from veniri.rules.filter import evaluate_filter
 from veniri.state_tracker import StateTracker
-from veniri.veniri_events import AnyEvent
+from veniri.veniri_events import AnyEvent, get_window_id
 
 
 logger = logging.getLogger(__name__)
@@ -121,6 +122,39 @@ def make_sequence_reducer(
             return SequenceState(step_index=next_index, start_time=start, sequence_id=seq.sequence_id)
 
         return seq
+
+    return reducer
+
+
+def make_same_window_reducer(
+    rule: SequenceRuleConfig,
+    state: StateTracker,
+    niri: Instance,
+):
+    """Like make_sequence_reducer, but with separate progress for each window.
+
+    Events of other windows neither advance, reset nor break a window's sequence.
+    """
+    advance = make_sequence_reducer(rule, state, niri)
+    progress: dict[int, SequenceState] = {}
+
+    def reducer(_seq: SequenceState | CompletedSequenceState, stamped) -> SequenceState | CompletedSequenceState:
+        event = stamped.value
+        window_id = get_window_id(event)
+        # An event without a window can't match a step, but it can break every sequence.
+        affected = list(progress) if window_id is None else [window_id]
+
+        result: SequenceState | CompletedSequenceState = SequenceState()
+        for wid in affected:
+            result = advance(progress.pop(wid, SequenceState()), stamped)
+            if isinstance(result, SequenceState) and result.step_index > 0:
+                progress[wid] = result
+
+        if isinstance(event, WindowClosed):
+            # Keep the closing window: VnrWindowFullscreenClosed may still follow for it.
+            for wid in [wid for wid in progress if wid not in state.windows and wid != window_id]:
+                del progress[wid]
+        return result
 
     return reducer
 

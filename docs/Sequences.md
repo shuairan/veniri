@@ -26,6 +26,7 @@ sequences {
 |---|---|---|---|
 | `within` | float (seconds) | — | Maximum time between first and last step. Omit for no timeout. |
 | `strict` | bool | `false` | If true, any non-matching event of a relevant type resets the sequence |
+| `same-window` | bool | `false` | If true, all steps must come from the same window, see below |
 | `name` | string | — | Optional label shown in log output |
 
 
@@ -35,7 +36,24 @@ sequences {
 
 **Strict (`strict=true`):** Steps must match consecutively. If a relevant but non-matching event arrives between steps, the sequence resets; if that event matches the first step, a new attempt starts with it. "Relevant" means the event type appears in any step of the sequence.
 
-Steps are **not** tied to the same window: `VnrWindowFullscreenOpened` of one window followed by `VnrWindowFullscreenClosed` of another completes a sequence. Use filters to narrow it down.
+
+## `same-window`
+
+By default, the steps can come from different windows: `VnrWindowFullscreenOpened` of one window followed by `VnrWindowFullscreenClosed` of another completes a sequence. With `same-window=true`, veniri tracks the progress for each window separately:
+
+```kdl
+sequences {
+    sequence within=0.1 same-window=true {
+        on "WindowOpenedOrChanged" { match app-id="firefox"; }
+        on "WindowOpenedOrChanged" { match title="Bitwarden"; }
+        niri-cmd "move-window-to-floating" id="{id}"
+    }
+}
+```
+
+- Several windows can be in progress at the same time.
+- Events of other windows are ignored: they neither reset a `strict` sequence nor trigger `break`. A `break` event without a window (e.g. `WorkspaceActivated`) resets all windows.
+- Every step needs an event that belongs to a single window. Others, such as `WorkspaceActivated`, `WindowLayoutsChanged` or `VnrColumnStackFormed`, are rejected when the config is loaded.
 
 
 ## Step actions
@@ -62,7 +80,7 @@ sequence within=10 {
 Resets the sequence if the specified event fires while the sequence is in progress (after the first step matched). Has no effect when the sequence has not started yet.
 
 ```kdl
-sequence name="fullscreen-restore-column" {
+sequence name="fullscreen-restore-column" same-window=true {
     on "VnrWindowExpelledToFullscreen"
     on "VnrWindowFullscreenClosed"
     break "WindowClosed"

@@ -8,7 +8,7 @@ from pydantic import BaseModel, ValidationInfo, field_validator, model_validator
 from veniri.rules.actions import Action  # noqa: TC001 (Pydantic needs runtime access)
 from veniri.rules.filter import FilterDirective, FilterSet, validate_filter_set
 from veniri.rules.registry import ACTION_REGISTRY
-from veniri.veniri_events import AnyEvent, VeniriEvent
+from veniri.veniri_events import AnyEvent, VeniriEvent, has_window
 
 
 EVENT_NAME_TO_TYPE: dict[str, type[AnyEvent]] = {
@@ -98,6 +98,7 @@ class SequenceRuleConfig(BaseModel):
     steps: list[SequenceStep]
     within_seconds: float | None = None
     strict: bool = False
+    same_window: bool = False
     actions: list[Action]
     break_on: list[type[AnyEvent]] = []
 
@@ -112,6 +113,12 @@ class SequenceRuleConfig(BaseModel):
     def validate_sequence(self) -> SequenceRuleConfig:
         if not self.steps:
             raise ValueError("sequence needs at least one 'on' step")
+        if self.same_window:
+            for step in self.steps:
+                if not has_window(step.event_type):
+                    raise ValueError(
+                        f"same-window: event '{step.event_type.__name__}' does not belong to a single window",
+                    )
         # Final actions receive the event of the last step.
         _check_actions_support(self.actions, self.steps[-1].event_type)
         return self

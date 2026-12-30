@@ -523,6 +523,7 @@ class TestConfigErrors:
         ('sequences { sequence witihn=1 { on "WindowClosed"; }; }', "unknown property witihn"),
         ('sequences { sequence { spawn-sh "x"; }; }', "at least one 'on' step"),
         ('sequences { sequence { on "WindowClosed"; restore-to-column; }; }', "does not support event"),
+        ('sequences { sequence same-window=true { on "WorkspaceActivated"; }; }', "does not belong to a single window"),
         ("rules {", None),
     ])
     def test_invalid_config_is_rejected(self, tmp_path, config, message):
@@ -536,12 +537,13 @@ class TestConfigErrors:
         path.write_text("""\
 rules { on "WindowClosed" { niri-cmd "focus-column" index=1; }; }
 rules { on "WindowClosed" { spawn-sh "b"; }; }
-sequences { sequence name="foo" { on "WindowClosed"; }; }
+sequences { sequence name="foo" same-window=true { on "WindowClosed"; }; }
 """)
         config = ConfigLoader(path).load()
         assert len(config.rules_config) == 2
         assert str(config.rules_config[0].actions[0]) == "niri-cmd focus-column index=1"
         assert config.sequence_rules_config[0].name == "foo"
+        assert config.sequence_rules_config[0].same_window is True
 
     def test_example_configs_are_valid(self):
         root = Path(__file__).parent.parent

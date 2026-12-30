@@ -14,7 +14,7 @@ from niripy.events import (
 )
 from niripy.models import WindowLayout, Workspace
 
-from veniri.config.rule_config import RuleConfig
+from veniri.config.rule_config import RuleConfig, SequenceRuleConfig
 from veniri.eventstream.event_processor import EventProcessor
 from veniri.veniri_events import (
     VeniriEvent,
@@ -179,3 +179,51 @@ class TestColumns:
         assert session.send(layouts((2, layout((1, 1))), (3, layout((1, 2))))) != []
         [formed] = [e for e in [*session.seen] if isinstance(e, VnrColumnStackFormed)]
         assert [w.id for w in formed.windows] == [2, 3]
+
+
+class TestSameWindowSequence:
+    def _session(self, *event_types, same_window=True, strict=False, break_on=()):
+        session = Session(window(1), window(2), window(3))
+        done = make_action()
+        session.processor.rules.register_sequence_rule(SequenceRuleConfig(
+            steps=[{"event_type": event_type, "actions": []} for event_type in event_types],
+            same_window=same_window, strict=strict, break_on=list(break_on), actions=[done],
+        ))
+        return session, done
+
+    def _fullscreen(self, *window_ids):
+        return [layouts((wid, layout((wid, 1), FULL))) for wid in window_ids]
+
+    def _windowed(self, window_id):
+        return layouts((window_id, layout((window_id, 1))))
+
+    @pytest.mark.parametrize("same_window", [True, False])
+    def test_other_window_does_not_complete_the_sequence(self, same_window):
+        session, done = self._session(WindowFocusChanged, WindowClosed, same_window=same_window)
+        session.send(WindowFocusChanged(id=1), WindowClosed(id=2))
+        assert len(done.calls) == (0 if same_window else 1)
+
+    @pytest.mark.parametrize("strict", [True, False])
+    def test_windows_progress_independently(self, strict):
+        session, done = self._session(VnrWindowFullscreenOpened, VnrWindowFullscreenClosed, strict=strict)
+        session.send(*self._fullscreen(1, 2), self._windowed(1), self._windowed(2))
+        assert [e.window.id for e in done.calls] == [1, 2]
+
+    def test_only_the_same_window_breaks(self):
+        session, done = self._session(
+            VnrWindowFullscreenOpened, VnrWindowFullscreenClosed, break_on=["WindowClosed"],
+        )
+        session.send(*self._fullscreen(1, 2), WindowClosed(id=3), WindowClosed(id=2), self._windowed(1))
+        assert [e.window.id for e in done.calls] == [1]
+
+    def test_event_without_window_breaks_all(self):
+        session, done = self._session(
+            VnrWindowFullscreenOpened, VnrWindowFullscreenClosed, break_on=["WorkspacesChanged"],
+        )
+        session.send(*self._fullscreen(1, 2), workspaces(w1="DP-1", w2="DP-2"), self._windowed(1), self._windowed(2))
+        assert done.calls == []
+
+    def test_completes_for_window_closed_while_fullscreen(self):
+        session, done = self._session(VnrWindowFullscreenOpened, VnrWindowFullscreenClosed)
+        session.send(*self._fullscreen(1), WindowClosed(id=1))
+        assert [e.window.id for e in done.calls] == [1]

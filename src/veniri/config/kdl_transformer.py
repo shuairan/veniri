@@ -86,13 +86,17 @@ def _transform_on(node: Node) -> dict[str, Any]:
 def _transform_sequence(node: Node) -> dict[str, Any]:
     _check_names(node.nodes, {"on", "break", *ACTION_REGISTRY}, "sequence")
     props = _props(node)
-    unknown = props.keys() - {"name", "within", "strict"}
+    unknown = props.keys() - {"name", "within", "strict", "same-window"}
     if unknown:
-        raise ValueError(f"sequence: unknown property {', '.join(sorted(unknown))}; expected name, within or strict")
+        raise ValueError(
+            f"sequence: unknown property {', '.join(sorted(unknown))}; "
+            "expected name, within, strict or same-window",
+        )
     return {
         "name": props.get("name", node.args[0] if node.args else None),
         "within_seconds": props.get("within"),
         "strict": props.get("strict", False),
+        "same_window": props.get("same-window", False),
         "steps": [_transform_on(child) for child in node.nodes if child.name == "on"],
         "break_on": [_single_arg(child, "event name") for child in node.nodes if child.name == "break"],
         "actions": _transform_actions(node),

@@ -1,4 +1,10 @@
-from niripy.events import NiriEvent
+from niripy.events import (
+    NiriEvent,
+    WindowClosed,
+    WindowFocusChanged,
+    WindowFocusTimestampChanged,
+    WindowUrgencyChanged,
+)
 from niripy.models import Window
 from pydantic import BaseModel
 
@@ -20,6 +26,21 @@ class VeniriEvent(BaseModel):
 
 
 AnyEvent = NiriEvent | VeniriEvent
+
+# niri events whose id field is a window id. Other events use id for workspaces.
+_WINDOW_ID_EVENTS = (WindowClosed, WindowFocusChanged, WindowFocusTimestampChanged, WindowUrgencyChanged)
+
+
+def has_window(event_type: type[AnyEvent]) -> bool:
+    """Whether events of this type belong to a single window."""
+    return issubclass(event_type, _WINDOW_ID_EVENTS) or "window" in event_type.model_fields
+
+
+def get_window_id(event: AnyEvent) -> int | None:
+    if isinstance(event, _WINDOW_ID_EVENTS):
+        return event.id
+    window = getattr(event, "window", None)
+    return None if window is None else window.id
 
 
 class VnrWindowOpened(VeniriEvent):

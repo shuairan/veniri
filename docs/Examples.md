@@ -54,7 +54,7 @@ When the focused window leaves a column stack to go fullscreen, veniri remembers
 
 ```kdl
 sequences {
-  sequence name="fullscreen-restore-column" {
+  sequence name="fullscreen-restore-column" same-window=true {
       on "VnrWindowExpelledToFullscreen"
       on "VnrWindowFullscreenClosed"
       break "WindowClosed"

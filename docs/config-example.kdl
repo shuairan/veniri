@@ -43,7 +43,7 @@ rules {
 
 sequences {
     // Strict: detect Bitwarden popup in Firefox (events must be consecutive)
-    sequence within=0.1 strict=true {
+    sequence within=0.1 strict=true same-window=true {
         on "WindowOpenedOrChanged" { match app_id="firefox"; }
         on "WindowOpenedOrChanged" { match title=r"Bitwarden"; }
         niri-cmd "move-window-to-floating" id="{id}"
