@@ -102,6 +102,7 @@ Generate a starter config and start the daemon:
 ```sh
 veniri init     # creates ~/.config/veniri/config.kdl
 veniri check    # check the config for errors
+veniri events   # list all events and their fields
 veniri          # start the daemon
 ```
 
@@ -150,7 +151,6 @@ or an abbreviation: **V**ersatile **E**vents & **N**ative **I**PC **R**ules **I*
   * loop detection/warning
   * Point out rules that niri's own window rules could handle
 * CLI tool
-  * List all events and their fields
   * Filtered event-stream output for window-id(s)
   * Event-stream history with timestamps
 

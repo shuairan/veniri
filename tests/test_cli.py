@@ -7,9 +7,11 @@ import pytest
 from typer import Exit
 from typer.testing import CliRunner
 
+from veniri.cli.events import describe
 from veniri.cli.init import DEFAULT_CONFIG, init
 from veniri.cli.run import _build_processor, _run_loop, app
 from veniri.config.config_loader import ConfigLoader
+from veniri.config.rule_config import EVENT_NAME_TO_TYPE
 
 
 class TestInit:
@@ -92,6 +94,53 @@ class TestCheck:
         result = self._check(tmp_path / "config.kdl")
         assert result.exit_code == 1
         assert "Config not found" in result.output
+
+
+class TestEvents:
+    def _events(self, *args):
+        # Wide enough that no line wraps.
+        return CliRunner().invoke(app, ["events", *args], env={"COLUMNS": "250"})
+
+    def test_lists_every_event_with_description(self):
+        result = self._events()
+        assert result.exit_code == 0
+        for name, event_type in EVENT_NAME_TO_TYPE.items():
+            line = next(line for line in result.output.splitlines() if line.split()[:1] == [name])
+            assert describe(event_type), name
+            assert describe(event_type) in line
+
+    def test_list_shows_the_fields_of_an_event(self):
+        line = next(line for line in self._events().output.splitlines() if "VnrWindowChangedMonitor" in line)
+        assert "window, old-output, new-output" in line
+
+    def test_details_show_the_type_of_each_field(self):
+        result = self._events("VnrWindowFocused")
+        assert result.exit_code == 0
+        rows = [line.split() for line in result.output.splitlines()]
+        assert ["output", "text"] in rows
+        assert ["app-id", "text"] in rows
+        assert ["id", "number"] in rows
+        assert ["is-floating", "true/false"] in rows
+
+    @pytest.mark.parametrize(("event", "expected"), [
+        ("VnrWindowOpened", {"new-process", "is-fullscreen"}),
+        ("WindowOpenedOrChanged", {"new-process", "is-fullscreen", "new-window"}),
+        ("VnrWindowFocused", {"is-fullscreen", "previous-*"}),
+        ("WindowClosed", set()),
+    ])
+    def test_details_show_the_special_params_of_the_event(self, event, expected):
+        words = set(self._events(event).output.replace(",", " ").split())
+        assert words & {"new-window", "new-process", "is-fullscreen", "previous-*"} == expected
+
+    def test_fields_that_cannot_be_matched_are_separate(self):
+        output = self._events("VnrColumnStackFormed").output
+        assert "Not usable in match: windows" in output
+
+    def test_unknown_event_suggests_similar_names(self):
+        result = self._events("WindowOpened")
+        assert result.exit_code == 1
+        assert "Unknown event 'WindowOpened'" in result.output
+        assert "VnrWindowOpened" in result.output
 
 
 class TestRunLoop:

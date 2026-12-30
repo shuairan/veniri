@@ -44,16 +44,22 @@ def get_window_id(event: AnyEvent) -> int | None:
 
 
 class VnrWindowOpened(VeniriEvent):
+    """A window was opened for the first time."""
+
     window: Window
 
 
 class VnrWindowFocused(VeniriEvent):
+    """A window received focus, also right after it was opened."""
+
     window: Window
     output: str
     previous_window: Window | None = None
 
 
 class VnrWindowChangedMonitor(VeniriEvent):
+    """A window moved to a different output."""
+
     window: Window
     old_output: str
     new_output: str
@@ -63,16 +69,22 @@ class VnrWindowChangedMonitor(VeniriEvent):
 
 
 class VnrWindowFullscreenOpened(VeniriEvent):
+    """A window entered fullscreen."""
+
     window: Window
     output: str
 
 
 class VnrWindowFullscreenClosed(VeniriEvent):
+    """A window left fullscreen or was closed while fullscreen."""
+
     window: Window
     output: str
 
 
 class VnrColumnStackFormed(VeniriEvent):
+    """A column stack of two or more windows was formed, or a window joined one."""
+
     column_index: int
     windows: list[Window]
     output: str
@@ -85,12 +97,16 @@ class VnrColumnStackFormed(VeniriEvent):
 
 
 class VnrWindowExpelledFromColumnStack(VeniriEvent):
+    """A window left its column stack."""
+
     window: Window
     former_neighbors: list[Window]
     output: str
 
 
 class VnrWindowExpelledToFullscreen(VeniriEvent):
+    """A window left a column stack and entered fullscreen."""
+
     window: Window
     former_neighbors: list[Window]
     column_position: int

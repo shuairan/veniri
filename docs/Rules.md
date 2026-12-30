@@ -24,6 +24,8 @@ Multiple rules for the same event are allowed — each rule subscribes independe
 
 # Events
 
+`veniri events` lists all events, `veniri events VnrWindowFocused` shows what a rule can match on for one of them.
+
 ## niri events
 
 All built-in events up to niri 26.12 are supported. Events added in newer niri versions are skipped until niripy knows them. Event names map directly to niri's IPC event names.

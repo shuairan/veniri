@@ -12,6 +12,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.panel import Panel
 
+from veniri.cli.events import events
 from veniri.cli.init import DEFAULT_CONFIG_PATH, init
 from veniri.config.config_loader import ConfigError, ConfigLoader, VeniriConfig
 from veniri.eventstream.event_processor import EventProcessor
@@ -66,15 +67,15 @@ async def _run_loop(config_loader: ConfigLoader, niri: Instance) -> None:
     if processor is None:
         raise typer.Exit(1)
 
-    events = asyncio.create_task(_event_loop(niri, processor))
+    event_task = asyncio.create_task(_event_loop(niri, processor))
     changes = _config_changes(config_loader.path)
     while True:
         change = asyncio.ensure_future(anext(changes))
-        await asyncio.wait({events, change}, return_when=asyncio.FIRST_COMPLETED)
-        if events.done():
+        await asyncio.wait({event_task, change}, return_when=asyncio.FIRST_COMPLETED)
+        if event_task.done():
             change.cancel()
             await asyncio.wait({change})
-            events.result()
+            event_task.result()
         change.result()
 
         logger.info(f"config: reloading '{config_loader.path}'")
@@ -82,11 +83,11 @@ async def _run_loop(config_loader: ConfigLoader, niri: Instance) -> None:
         if new_processor is None:
             logger.warning("config: keeping the previous config")
             continue
-        events.cancel()
-        await asyncio.wait({events})
+        event_task.cancel()
+        await asyncio.wait({event_task})
         processor.dispose()
         processor = new_processor
-        events = asyncio.create_task(_event_loop(niri, processor))
+        event_task = asyncio.create_task(_event_loop(niri, processor))
         logger.info("config: reloaded successfully")
 
 
@@ -160,6 +161,7 @@ def check(config_path: Annotated[Path, _CONFIG_OPTION] = DEFAULT_CONFIG_PATH) ->
     )
 
 
+app.command()(events)
 app.command()(init)
 
 if __name__ == "__main__":
