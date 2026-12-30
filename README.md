@@ -61,7 +61,7 @@ sequences {
 ### With uv
 
 ```sh
-uv tool install git+https://codeberg.org/shua1ran/veniri.git
+uv tool install git+https://github.com/shuairan/veniri.git
 ```
 
 To update:
@@ -73,7 +73,7 @@ uv tool upgrade veniri
 ### From source
 
 ```sh
-git clone https://codeberg.org/shua1ran/veniri.git
+git clone https://github.com/shuairan/veniri.git
 cd veniri
 uv sync
 ```
