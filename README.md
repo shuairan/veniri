@@ -142,20 +142,6 @@ Alternatively, without restart, in niri's config: `spawn-at-startup "veniri"`.
 
 veniri fills gaps where niri has no built-in automation. Features that niri gains natively will be deprecated and removed here.
 
-### What does the name mean?
-
-It's either short for _**veni, vidi, niri**_
-or an abbreviation: **V**ersatile **E**vents & **N**ative **I**PC **R**ules **I**nterface
-
-## Roadmap
-
-* Config
-  * loop detection/warning
-  * Point out rules that niri's own window rules could handle
-* CLI tool
-  * Filtered event-stream output for window-id(s)
-  * Event-stream history with timestamps
-
 
 ## Development
 

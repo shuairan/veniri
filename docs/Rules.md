@@ -2,6 +2,8 @@
 
 Rules are the core building block: bind an event to one or more actions, with optional filters.
 
+If a rule only depends on which window opens, use a [niri window rule](https://niri-wm.github.io/niri/Configuration%3A-Window-Rules.html) instead: niri applies it before the window appears.
+
 
 ## Structure
 
