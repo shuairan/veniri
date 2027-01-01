@@ -63,7 +63,7 @@ veniri emits additional higher-level events derived from niri's event stream.
 
 | Event | Fields | Description |
 |---|---|---|
-| `VnrWindowOpened` | `window` | Window opened for the first time (see below) |
+| `VnrWindowOpened` | `window`, `output`, `previous-window` | Window opened for the first time (see below) |
 | `VnrWindowFocused` | `window`, `output`, `previous-window` | Window received focus — fires for both focus changes and newly opened windows (see below) |
 | `VnrWindowChangedMonitor` | `window`, `old-output`, `new-output` | Window moved to a different output. Does not fire when a whole workspace moves |
 | `VnrWindowFullscreenOpened` | `window`, `output` | Window entered fullscreen |
@@ -90,6 +90,9 @@ on "VnrWindowOpened" {
     spawn-sh "notify-send 'new app started'"
 }
 ```
+
+- `output`: the output the window opened on
+- `previous-window`: the window that was active on the workspace before, see [`previous-*`](Filters.md#previous-). Not set if the new window did not become the active one. Unlike `VnrWindowFocused`, this also works while the overview is open, where no window has the focus.
 
 
 ### `VnrColumnStackFormed`

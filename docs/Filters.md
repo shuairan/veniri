@@ -141,7 +141,7 @@ on "VnrWindowFocused" {
 
 ### `previous-*`
 
-Available on `VnrWindowFocused`. Matches the window that was focused before: `previous-` followed by any window field (`previous-app-id`, `previous-title`, ...) or `previous-is-fullscreen`. Never matches if no window was focused before.
+Available on `VnrWindowFocused` (the window that was focused before) and `VnrWindowOpened` (the window that was active on the workspace before): `previous-` followed by any window field (`previous-app-id`, `previous-title`, ...) or `previous-is-fullscreen`. Never matches if there was no such window.
 
 ```kdl
 on "VnrWindowFocused" {

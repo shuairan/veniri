@@ -67,7 +67,8 @@ class TestNameProperty:
 class TestRegistry:
     def test_action_registry_keys(self):
         assert set(ACTION_REGISTRY.keys()) == {
-            "apply-default-column-width", "niri-cmd", "restore-to-column", "set-window-size", "spawn-sh",
+            "apply-default-column-width", "niri-cmd", "replace-previous-window", "restore-to-column",
+            "set-window-size", "spawn-sh",
         }
 
     def test_registry_values_are_types(self):

@@ -15,7 +15,14 @@ from veniri.config.output_config import OutputsConfig
 from veniri.rules.filter import available_fields
 from veniri.rules.types import Action
 from veniri.state_tracker import StateTracker
-from veniri.veniri_events import AnyEvent, VeniriEvent, VnrWindowChangedMonitor, VnrWindowFullscreenClosed
+from veniri.veniri_events import (
+    AnyEvent,
+    VeniriEvent,
+    VnrWindowChangedMonitor,
+    VnrWindowFocused,
+    VnrWindowFullscreenClosed,
+    VnrWindowOpened,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -221,6 +228,51 @@ class SpawnSh(Action):
         subprocess.Popen(["/bin/sh", "-c", self.cmd], cwd=self.cwd, env=env)  # noqa: S603
 
 
+def _insert_into_left_column(niri: Instance, window_id: int, moves_up: int) -> None:
+    """Move the focused window to the bottom of the column on its left, then up."""
+    niri.action("consume-or-expel-window-left", id=window_id)
+    for _ in range(moves_up):
+        niri.action("move-window-up")
+
+
+class ReplacePreviousWindow(Action):
+    """Put the event's window in the place of the previous one and close that one.
+
+    Only acts if the window is directly right of the previous one, where niri opens new windows.
+    """
+
+    def supported_events(self) -> tuple[type[AnyEvent], ...]:
+        return (VnrWindowOpened, VnrWindowFocused)
+
+    def execute(self, event: AnyEvent, niri: Instance, state: StateTracker | None = None) -> None:
+        if not isinstance(event, VnrWindowOpened | VnrWindowFocused) or event.previous_window is None or state is None:
+            return
+
+        window_id, previous_id = event.window.id, event.previous_window.id
+
+        # move-window-up has no window id parameter, it moves the active window of the focused workspace.
+        # No window has the focus while the overview is open, so state.active_window does not help here.
+        window = state.windows.get(window_id)
+        if (
+            window is None
+            or window.workspace_id != state.focused_workspace_id
+            or not state.is_active_on_workspace(window)
+        ):
+            logger.info(f"replace-previous-window: window {window_id} is no longer active, skipping")
+            return
+
+        column = state.get_column(window_id)
+        previous_column = state.get_column(previous_id)
+        if column is None or previous_column is None or column[0] != (previous_column[0][0], previous_column[0][1] + 1):
+            logger.info(f"replace-previous-window: window {window_id} is not directly right of {previous_id}, skipping")
+            return
+
+        members = previous_column[1]
+        # Ends up directly below the previous window, which then closes.
+        _insert_into_left_column(niri, window_id, len(members) - 1 - members.index(previous_id))
+        niri.action("close-window", id=previous_id)
+
+
 class RestoreToColumn(Action):
     """Restore a window to its former column stack after leaving fullscreen.
 
@@ -258,9 +310,7 @@ class RestoreToColumn(Action):
             f"restore-to-column: restoring window {window_id} "
             f"to column with {members} at position {position}",
         )
-        niri.action("consume-or-expel-window-left", id=window_id)
-        for _ in range(moves_up):
-            niri.action("move-window-up")
+        _insert_into_left_column(niri, window_id, moves_up)
 
         ws.previous_column_members = None
         ws.previous_column_position = None

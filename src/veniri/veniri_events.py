@@ -44,9 +44,15 @@ def get_window_id(event: AnyEvent) -> int | None:
 
 
 class VnrWindowOpened(VeniriEvent):
-    """A window was opened for the first time."""
+    """A window was opened for the first time.
+
+    previous_window is the window that was active on the workspace before. None if the new window did
+    not become the active one. Unlike focus, this also works while the overview is open.
+    """
 
     window: Window
+    output: str
+    previous_window: Window | None = None
 
 
 class VnrWindowFocused(VeniriEvent):

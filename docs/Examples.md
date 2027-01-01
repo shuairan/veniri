@@ -100,7 +100,7 @@ rules {
 
 ## Reserve a spot with a placeholder window
 
-Open an empty window as a placeholder, and the next window takes its place in the layout. Uses a sequence, `previous-app-id` and a small script: [examples/replace-placeholder](../examples/replace-placeholder/README.md).
+Open an empty window as a placeholder, and the next window takes its place in the layout. Uses `previous-app-id` and [`replace-previous-window`](Actions.md#replace-previous-window): [examples/replace-placeholder](../examples/replace-placeholder/README.md).
 
 
 ## Don't steal focus when a multi-window app opens a new window

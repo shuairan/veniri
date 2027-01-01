@@ -13,6 +13,7 @@ from niripy.events import (
     WindowOpenedOrChanged,
     WindowsChanged,
     WorkspaceActivated,
+    WorkspaceActiveWindowChanged,
     WorkspacesChanged,
 )
 from niripy.models import WindowLayout
@@ -58,6 +59,10 @@ class EventEnricher:
             ConfigLoaded: [self._refresh_outputs],
             WorkspacesChanged: [self._refresh_outputs, lambda e: state.update_workspaces(e.workspaces)],
             WorkspaceActivated: [self._on_workspace_activated],
+            # niri sends this before the WindowOpenedOrChanged of a new window.
+            WorkspaceActiveWindowChanged: [
+                lambda e: state.set_workspace_active_window(e.workspace_id, e.active_window_id),
+            ],
             WindowsChanged: [state.update_windows],
             WindowFocusChanged: [detect(detect_focus_changed)],
             WindowOpenedOrChanged: [
@@ -111,6 +116,8 @@ class EventEnricher:
         self.state.outputs = self.niri.get_outputs()
 
     def _on_workspace_activated(self, event: WorkspaceActivated) -> None:
+        if event.focused:
+            self.state.focused_workspace_id = event.id
         workspace = self.state.workspaces.get(event.id)
         if event.focused and workspace is not None and workspace.output_name is not None:
             self.state.active_output_name = workspace.output_name
@@ -128,8 +135,13 @@ def detect_window_opened(
 ) -> VnrWindowOpened | None:
     """Emit VnrWindowOpened when a window is seen for the first time (new-window=true)."""
     try:
-        if state.get_window_state(event.window.id).is_new:
-            return VnrWindowOpened(window=event.window)
+        ws = state.get_window_state(event.window.id)
+        if ws.is_new:
+            return VnrWindowOpened(
+                window=event.window,
+                output=ws.output_name or "",
+                previous_window=state.get_previous_active_window(event.window),
+            )
     except KeyError:
         pass
     return None

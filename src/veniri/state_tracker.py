@@ -38,6 +38,9 @@ class StateTracker:
         self.active_output_name: str | None = None
         self.outputs: list[Output] = []
         self.workspaces: dict[int, Workspace] = {}
+        self.focused_workspace_id: int | None = None
+        self._active_windows: dict[int, int | None] = {}  # by workspace
+        self._previous_active_windows: dict[int, int | None] = {}
         self._window_states: dict[int, WindowState] = {}
         self.windows: dict[int, Window] = {}
         self._window_scrolling_positions: dict[int, tuple[int, int]] = {}
@@ -156,6 +159,11 @@ class StateTracker:
 
     def update_workspaces(self, workspaces: list[Workspace]) -> None:
         self.workspaces = {ws.id: ws for ws in workspaces}
+        for ws in workspaces:
+            self.set_workspace_active_window(ws.id, ws.active_window_id)
+        for gone in self._active_windows.keys() - self.workspaces.keys():
+            del self._active_windows[gone]
+            self._previous_active_windows.pop(gone, None)
 
         # A workspace can move to another output without any event for its windows.
         for window in self.windows.values():
@@ -164,8 +172,25 @@ class StateTracker:
                 self.get_window_state(window.id).output_name = output_name
 
         focused = next((ws for ws in workspaces if ws.is_focused), None)
+        self.focused_workspace_id = None if focused is None else focused.id
         if focused is not None and focused.output_name is not None:
             self.active_output_name = focused.output_name
+
+    def set_workspace_active_window(self, workspace_id: int, window_id: int | None) -> None:
+        current = self._active_windows.get(workspace_id)
+        if window_id != current:
+            self._previous_active_windows[workspace_id] = current
+            self._active_windows[workspace_id] = window_id
+
+    def is_active_on_workspace(self, window: Window) -> bool:
+        return window.workspace_id is not None and self._active_windows.get(window.workspace_id) == window.id
+
+    def get_previous_active_window(self, window: Window) -> Window | None:
+        """The window that was active on the workspace before this one became active."""
+        if window.workspace_id is None or not self.is_active_on_workspace(window):
+            return None
+        previous_id = self._previous_active_windows.get(window.workspace_id)
+        return None if previous_id is None else self.windows.get(previous_id)
 
     # --- Column tracking ---
 
@@ -298,6 +323,10 @@ class StateTracker:
             if ws_id is not None:
                 columns.setdefault((ws_id, col_x), []).append(wid)
         return columns
+
+    def get_column(self, window_id: int) -> tuple[tuple[int, int], list[int]] | None:
+        """The window's column as ((workspace_id, col_x), window IDs sorted by row). None if it is not tiled."""
+        return next(((key, members) for key, members in self._columns().items() if window_id in members), None)
 
     def _find_column_members(self, workspace_id: int, col_x: int) -> list[int]:
         return self._columns().get((workspace_id, col_x), [])

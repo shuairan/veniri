@@ -523,6 +523,7 @@ class TestConfigErrors:
         ('sequences { sequence witihn=1 { on "WindowClosed"; }; }', "unknown property witihn"),
         ('sequences { sequence { spawn-sh "x"; }; }', "at least one 'on' step"),
         ('sequences { sequence { on "WindowClosed"; restore-to-column; }; }', "does not support event"),
+        ('rules { on "WindowClosed" { replace-previous-window; }; }', "does not support event"),
         ('sequences { sequence same-window=true { on "WorkspaceActivated"; }; }', "does not belong to a single window"),
         ("rules {", None),
     ])

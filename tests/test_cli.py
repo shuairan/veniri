@@ -123,7 +123,7 @@ class TestEvents:
         assert ["is-floating", "true/false"] in rows
 
     @pytest.mark.parametrize(("event", "expected"), [
-        ("VnrWindowOpened", {"new-process", "is-fullscreen"}),
+        ("VnrWindowOpened", {"new-process", "is-fullscreen", "previous-*"}),
         ("WindowOpenedOrChanged", {"new-process", "is-fullscreen", "new-window"}),
         ("VnrWindowFocused", {"is-fullscreen", "previous-*"}),
         ("WindowClosed", set()),

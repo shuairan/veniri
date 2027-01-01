@@ -93,6 +93,32 @@ niri msg --json outputs | jq 'keys'
 ```
 
 
+## `replace-previous-window`
+
+Supported on `VnrWindowOpened` and `VnrWindowFocused`. Moves the event's window to the position of `previous_window`, also within a column stack, and closes the previous window. On `VnrWindowFocused` this also happens when you just switch between windows, so `VnrWindowOpened` is usually what you want:
+
+```kdl
+rules {
+    on "VnrWindowOpened" {
+        match previous-app-id=r"^io\.github\.shuairan\.placeholder$"
+        exclude app-id=r"^io\.github\.shuairan\.placeholder$"
+        replace-previous-window
+    }
+}
+```
+
+Skipped if the window is not directly to the right of the previous one (where niri opens new windows), is floating, or is not the active window of the focused workspace.
+
+To keep both windows as tabs of one column instead, `niri-cmd` is enough:
+
+```kdl
+niri-cmd "consume-or-expel-window-left" id="{id}"
+niri-cmd "set-column-display" display="Tabbed"
+```
+
+This always turns the whole column into tabs, niri can't tab a single position within a stack.
+
+
 ## `restore-to-column`
 
 Only supported on `VnrWindowFullscreenClosed` (typically used as the final action in a sequence).
