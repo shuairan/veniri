@@ -1,3 +1,5 @@
+<img src="docs/assets/veniri-icon.svg" alt="veniri icon" width="128" align="right">
+
 # veniri
 
 _veni, vidi, niri!_
@@ -177,3 +179,5 @@ Rules can interact in ways I haven't run into. If something behaves oddly, pleas
 ## License
 
 [MIT](LICENCE)
+
+The icon is inspired by the [niri logo](https://niri-wm.github.io/niri/Name-and-Logo.html).
