@@ -63,6 +63,7 @@ veniri emits additional higher-level events derived from niri's event stream.
 
 | Event | Fields | Description |
 |---|---|---|
+| `VnrConfigLoaded` | `failed`, `error` | veniri reloaded its own config, or rejected it (see below) |
 | `VnrWindowOpened` | `window`, `output`, `previous-window` | Window opened for the first time (see below) |
 | `VnrWindowFocused` | `window`, `output`, `previous-window` | Window received focus — fires for both focus changes and newly opened windows (see below) |
 | `VnrWindowChangedMonitor` | `window`, `old-output`, `new-output` | Window moved to a different output. Does not fire when a whole workspace moves |
@@ -77,6 +78,22 @@ The `window` field is a niri [Window](https://docs.rs/niri-ipc/latest/niri_ipc/s
 veniri events are derived by comparing each niri event with the previous state. Rules see them after the niri event that caused them.
 
 **Fullscreen detection:** niri's IPC does not report fullscreen, so veniri compares the window size with the output size. Windows that fill the output without being fullscreen are reported as well (e.g. maximized to the edges without a bar), windowed fullscreen is not. Since niri 26.12, `min-`/`max-width` and `-height` window rules also apply to fullscreen windows. A window that such a rule keeps from filling the output is not detected.
+
+
+### `VnrConfigLoaded`
+
+Emitted when veniri's own config file changed. niri's `ConfigLoaded` is about niri's config.
+
+- `failed=true`: the new config is invalid, `error` contains the message. The previous config stays active, so its rules handle the event.
+- `failed=false`: the new config is active and its rules handle the event.
+
+```kdl
+on "VnrConfigLoaded" failed=true {
+    spawn-sh "notify-send 'veniri: config rejected' \"$VENIRI_ERROR\""
+}
+```
+
+Not emitted when veniri starts. With an invalid config it exits right away, before any rule is active.
 
 
 ### `VnrWindowOpened`

@@ -1,11 +1,17 @@
 # Examples
 
-## React to niri failing to reload config
+## Get notified about an invalid config
+
+For niri's config and veniri's own:
 
 ```kdl
 rules {
     on "ConfigLoaded" failed=true {
         spawn-sh "notify-send 'niri config reload failed'"
+    }
+
+    on "VnrConfigLoaded" failed=true {
+        spawn-sh "notify-send 'veniri: config rejected' \"$VENIRI_ERROR\""
     }
 }
 ```

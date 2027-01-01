@@ -62,11 +62,11 @@ class EventProcessor:
 
     def process_niri_event(self, event: NiriEvent) -> None:
         logger.debug(f"niri event: {event.name}={event.model_dump()}")
-        self._publish(event)
+        self.publish(event)
         while self._derived:
-            self._publish(self._derived.popleft())
+            self.publish(self._derived.popleft())
 
-    def _publish(self, event: AnyEvent) -> None:
+    def publish(self, event: AnyEvent) -> None:
         try:
             self.events.on_next(event)
         except Exception:

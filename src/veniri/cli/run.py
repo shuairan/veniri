@@ -17,10 +17,11 @@ from veniri.cli.init import DEFAULT_CONFIG_PATH, init
 from veniri.config.config_loader import ConfigError, ConfigLoader, VeniriConfig
 from veniri.eventstream.event_processor import EventProcessor
 from veniri.logger import setup_logging
+from veniri.veniri_events import VnrConfigLoaded
 
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Callable
 
 
 logger = logging.getLogger("main")
@@ -28,12 +29,16 @@ logger = logging.getLogger("main")
 console = Console()
 
 
-def _build_processor(niri: Instance, config_loader: ConfigLoader) -> EventProcessor | None:
+def _build_processor(
+    niri: Instance, config_loader: ConfigLoader, on_error: Callable[[str], None] | None = None,
+) -> EventProcessor | None:
     """Load config and build a fresh EventProcessor. Returns None on config error."""
     try:
         config = config_loader.load()
     except (OSError, ConfigError) as e:
         logger.error(f"config: {e}")
+        if on_error is not None:
+            on_error(str(e))
         return None
     processor = EventProcessor(niri)
     processor.init_rules(config)
@@ -79,9 +84,12 @@ async def _run_loop(config_loader: ConfigLoader, niri: Instance) -> None:
         change.result()
 
         logger.info(f"config: reloading '{config_loader.path}'")
-        new_processor = _build_processor(niri, config_loader)
+        errors: list[str] = []
+        new_processor = _build_processor(niri, config_loader, on_error=errors.append)
         if new_processor is None:
             logger.warning("config: keeping the previous config")
+            # The rules of the previous config are still active and can report the error.
+            processor.publish(VnrConfigLoaded(failed=True, error=errors[0]))
             continue
         event_task.cancel()
         await asyncio.wait({event_task})
@@ -89,6 +97,7 @@ async def _run_loop(config_loader: ConfigLoader, niri: Instance) -> None:
         processor = new_processor
         event_task = asyncio.create_task(_event_loop(niri, processor))
         logger.info("config: reloaded successfully")
+        processor.publish(VnrConfigLoaded(failed=False))
 
 
 def _load_or_exit(config_loader: ConfigLoader) -> VeniriConfig:

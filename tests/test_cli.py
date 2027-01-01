@@ -205,3 +205,37 @@ class TestRunLoop:
             await asyncio.wait({loop})
 
         asyncio.run(asyncio.wait_for(scenario(), timeout=20))
+
+    def test_reports_reloads_as_events(self, tmp_path):
+        """The previous rules handle a rejected config, the new ones a successful reload."""
+        path, out = tmp_path / "config.kdl", tmp_path / "out"
+
+        def config(name):
+            return (
+                'rules { on "VnrConfigLoaded" { '
+                f'spawn-sh "echo \\"{name} $VENIRI_FAILED $VENIRI_ERROR\\" >> {out}"; }}; }}\n'
+            )
+
+        started = asyncio.Event()
+
+        async def subscribe():
+            started.set()
+            await asyncio.Event().wait()
+            yield
+
+        async def save_until_reported(text, expected):
+            # The watcher starts asynchronously and may miss a save made before it is ready.
+            while not out.exists() or expected not in out.read_text():
+                path.write_text(text)
+                await asyncio.wait({asyncio.ensure_future(asyncio.sleep(0.2))})
+
+        async def scenario():
+            path.write_text(config("old"))
+            loop = asyncio.create_task(self._start(path, subscribe))
+            await started.wait()
+            await save_until_reported("rulez {}", "old true config: unknown entry 'rulez'")
+            await save_until_reported(config("new"), "new false")
+            loop.cancel()
+            await asyncio.wait({loop})
+
+        asyncio.run(asyncio.wait_for(scenario(), timeout=10))

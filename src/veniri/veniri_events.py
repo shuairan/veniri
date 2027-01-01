@@ -43,6 +43,16 @@ def get_window_id(event: AnyEvent) -> int | None:
     return None if window is None else window.id
 
 
+class VnrConfigLoaded(VeniriEvent):
+    """veniri reloaded its own config after a change, or rejected it."""
+
+    failed: bool
+    error: str | None = None
+
+    def __str__(self) -> str:
+        return f"VnrConfigLoaded failed={str(self.failed).lower()}"
+
+
 class VnrWindowOpened(VeniriEvent):
     """A window was opened for the first time.
 

@@ -39,6 +39,11 @@ rules {
     on "ConfigLoaded" failed=true {
         spawn-sh "notify-send 'Config loading failed'"
     }
+
+    // The same for veniri's own config
+    on "VnrConfigLoaded" failed=true {
+        spawn-sh "notify-send 'veniri: config rejected' \"$VENIRI_ERROR\""
+    }
 }
 
 sequences {
