@@ -1,0 +1,71 @@
+# Creates a GitHub release for every v* tag. Tags arrive here through the Forgejo push mirror.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release, e.g. v0.8.0
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  release:
+    # Forgejo Actions also picks up .github/workflows.
+    if: github.server_url == 'https://github.com'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Check that the tag matches the version
+        run: |
+          version="$(uv version --short)"
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::Tag $TAG does not match version $version in pyproject.toml"
+            exit 1
+          fi
+
+      - name: Test
+        run: |
+          uv sync --locked
+          uv run pytest tests -q
+          uv run ruff check src
+          uv run mypy src
+
+      # No wheel: its metadata would pull niripy from PyPI instead of the fork.
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          previous="$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)"
+          {
+            echo "## Changes"
+            echo
+            git log --no-merges --reverse --format='- %s (%h)' "${previous:+$previous..}$TAG" | grep -vE '^- (build|chore|test)(\(.*\))?: ' || true
+            echo
+            echo "## Install"
+            echo
+            echo '```sh'
+            echo "uv tool install git+https://github.com/$GH_REPO.git@$TAG"
+            echo '```'
+            if [ -n "$previous" ]; then
+              echo
+              echo "**Full changelog**: https://github.com/$GH_REPO/compare/$previous...$TAG"
+            fi
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
