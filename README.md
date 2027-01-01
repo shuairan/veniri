@@ -22,7 +22,7 @@ Besides niri's own events, rules can use higher-level events that veniri derives
 - window entered or left fullscreen
 - windows stacked into a column, or a window expelled from a column
 
-See [Rules](docs/Rules.md#veniri-events) for the full list.
+See the [event reference](docs/Events.md) for the full list, and [Rules](docs/Rules.md#veniri-events) for explanations.
 
 
 ## Configuration

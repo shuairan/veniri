@@ -24,7 +24,7 @@ Multiple rules for the same event are allowed — each rule subscribes independe
 
 # Events
 
-`veniri events` lists all events, `veniri events VnrWindowFocused` shows what a rule can match on for one of them.
+The [event reference](Events.md) lists all events and what a rule can match on. `veniri events` and `veniri events VnrWindowFocused` show the same in the terminal.
 
 ## niri events
 

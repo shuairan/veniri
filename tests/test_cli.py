@@ -1,6 +1,7 @@
 """Tests for CLI entry points."""
 
 import asyncio
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -141,6 +142,15 @@ class TestEvents:
         assert result.exit_code == 1
         assert "Unknown event 'WindowOpened'" in result.output
         assert "VnrWindowOpened" in result.output
+
+    def test_reference_in_docs_is_up_to_date(self):
+        result = self._events("--markdown")
+        assert result.exit_code == 0
+        reference = Path(__file__).parent.parent / "docs" / "Events.md"
+        assert reference.read_text() == result.output, "run: uv run veniri events --markdown > docs/Events.md"
+
+    def test_markdown_rejects_an_event_name(self):
+        assert self._events("WindowClosed", "--markdown").exit_code == 2
 
 
 class TestRunLoop:

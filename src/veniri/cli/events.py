@@ -51,12 +51,22 @@ def _special_params(event_type: type[AnyEvent]) -> list[str]:
     return params
 
 
-def _print_list() -> None:
-    groups: dict[str, list[type[AnyEvent]]] = {
+def _groups() -> dict[str, list[type[AnyEvent]]]:
+    return {
         "veniri events": [t for t in EVENT_NAME_TO_TYPE.values() if not issubclass(t, NiriEvent)],
         "niri events": [t for t in EVENT_NAME_TO_TYPE.values() if issubclass(t, NiriEvent)],
     }
-    for title, event_types in groups.items():
+
+
+def _field_labels(event_type: type[AnyEvent]) -> dict[str, str | None]:
+    """Config names of all fields with their type label, the event's own fields first."""
+    fields = available_fields(event_type)
+    names = [*event_type.model_fields, *(name for name in fields if name not in event_type.model_fields)]
+    return {_kebab(name): _type_label(fields[name]) for name in names}
+
+
+def _print_list() -> None:
+    for title, event_types in _groups().items():
         table = Table(title=title, title_justify="left", title_style="bold", box=None, header_style="dim")
         table.add_column("Event", style="cyan", no_wrap=True)
         table.add_column("Description")
@@ -71,30 +81,68 @@ def _print_list() -> None:
 def _print_details(event_type: type[AnyEvent]) -> None:
     console.print(f"[bold cyan]{event_type.__name__}[/]: {describe(event_type)}\n")
 
-    all_fields = available_fields(event_type)
-    names = [*event_type.model_fields, *(name for name in all_fields if name not in event_type.model_fields)]
-    labels = {name: _type_label(all_fields[name]) for name in names}
-
+    labels = _field_labels(event_type)
     table = Table(box=None, header_style="dim")
     table.add_column("Field", style="cyan")
     table.add_column("Type")
     for name, label in labels.items():
         if label is not None:
-            table.add_row(_kebab(name), label)
+            table.add_row(name, label)
     if table.row_count:
         console.print(table)
         console.print()
 
     if special := _special_params(event_type):
         console.print(f"Special params: [cyan]{', '.join(special)}[/]")
-    if unmatchable := [_kebab(name) for name, label in labels.items() if label is None]:
+    if unmatchable := [name for name, label in labels.items() if label is None]:
         console.print(f"Not usable in match: {', '.join(unmatchable)}")
+
+
+_MARKDOWN_INTRO = """\
+<!-- Generated with: veniri events --markdown > docs/Events.md -->
+
+# Event reference
+
+All events and what a rule can match on. For explanations and examples see [Rules](Rules.md#events), \
+for the special params see [Filters](Filters.md).
+"""
+
+
+def _markdown_details(event_type: type[AnyEvent]) -> str:
+    def code(names: list[str]) -> str:
+        return ", ".join(f"`{name}`" for name in names)
+
+    labels = _field_labels(event_type)
+    parts = [f"### `{event_type.__name__}`", describe(event_type)]
+    if rows := [f"| `{name}` | {label} |" for name, label in labels.items() if label is not None]:
+        parts.append("\n".join(["| Field | Type |", "|---|---|", *rows]))
+    if special := _special_params(event_type):
+        parts.append(f"Special params: {code(special)}")
+    if unmatchable := [name for name, label in labels.items() if label is None]:
+        parts.append(f"Not usable in `match`: {code(unmatchable)}")
+    return "\n\n".join(parts) + "\n"
+
+
+def render_markdown() -> str:
+    """The content of docs/Events.md."""
+    sections = [_MARKDOWN_INTRO]
+    for title, event_types in _groups().items():
+        sections.append(f"## {title}\n")
+        sections.extend(_markdown_details(event_type) for event_type in event_types)
+    return "\n".join(sections)
 
 
 def events(
     name: Annotated[str | None, typer.Argument(help="Show the details of this event")] = None,
+    *,
+    markdown: Annotated[bool, typer.Option("--markdown", help="Print the reference of all events as Markdown")] = False,
 ) -> None:
     """List all events, or show what a rule can match on for one event."""
+    if markdown:
+        if name is not None:
+            raise typer.BadParameter("--markdown always prints all events, leave out the event name")
+        typer.echo(render_markdown(), nl=False)
+        return
     if name is None:
         _print_list()
         return
